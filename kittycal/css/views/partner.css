@@ -235,7 +235,7 @@
 .pa-when-top { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
 .pa-when-name { display: inline-flex; align-items: center; gap: var(--sp-2); }
 .pa-when-mark { width: 18px; height: 18px; color: var(--primary-line); }
-.pa-when-row .map-row-sentence { margin: 2px 0 var(--sp-2); }
+.pa-when-row .map-row-sentence { display: block; margin: 2px 0 var(--sp-2); }
 .pa-when-row .map-cell.is-period { background: var(--period); }
 .pa-when-row .map-cell.is-today { outline: 2px solid var(--ink); outline-offset: 0; opacity: 1; }
 
