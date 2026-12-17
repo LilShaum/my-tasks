@@ -27,7 +27,7 @@ import { buildCycles, cycleLengthPoints, summarize, currentCycle } from '../doma
 import { predict } from '../domain/predict.js';
 import { detectThermalShift } from '../domain/ovulation.js';
 import { predictionAccuracy, CLOSE_ENOUGH, MIN_SCORED } from '../domain/accuracy.js';
-import { phaseFor } from '../domain/phases.js';
+import { phaseFor, ringSegments } from '../domain/phases.js';
 import { series, bbtForCycle, daysLogged, loggedIds } from '../domain/stats.js';
 import {
   bodyMap, moodCurve, sleepCurve, goesWith, periodFingerprint,
@@ -35,7 +35,7 @@ import {
 import { labelOf, isMood } from '../data/taxonomy.js';
 import * as acog from '../domain/acog.js';
 import { trendChart, lineChart } from '../ui/chart.js';
-import { rhythmCurve, bodyMapGrid, fingerprint, pairedBars } from '../ui/insight-charts.js';
+import { rhythmCurve, bodyMapGrid, fingerprint, pairedBars, axisPhases } from '../ui/insight-charts.js';
 import { openSheet } from '../ui/sheet.js';
 import { spotArt, emblem, momentIcon } from '../ui/mascot.js';
 import { openReport } from './report.js';
@@ -73,15 +73,21 @@ export function renderInsights(host) {
   const sleep = sleepCurve(logs, cycles);
   const pairs = goesWith(logs, today);
 
+  /*
+    The axis every cycle chart sits on: her ring, laid flat. Built from the
+    ring's own segments, so a chart and the ring on Today always agree.
+  */
+  const phases = axisPhases(ringSegments(prediction), prediction.avgCycleLength || 28);
+
   /** @type {Finding[]} */
   const findings = [];
 
   const cards = {
     cycle: cycleCard(logs, cycles, lengthPoints, prediction, age, findings),
     periods: periodsCard(fp, cycles, today, findings),
-    body: bodyMapCard(map, findings),
-    mood: moodCard(mood, settings.avgPeriodLength, findings),
-    sleep: sleepCard(sleep, settings.avgPeriodLength, findings),
+    body: bodyMapCard(map, phases, findings),
+    mood: moodCard(mood, phases, findings),
+    sleep: sleepCard(sleep, phases, findings),
     pairs: goesWithCard(pairs, settings, findings),
     bbt: bbtCard(logs, cycles, settings),
     trends: trendCard(logs, settings),
@@ -404,9 +410,10 @@ function whenText(when) {
  * about three days before" is the same claim in a 26-day cycle and a 32-day one.
  *
  * @param {import('../domain/rhythm.js').BodyRow[]} rows
+ * @param {string[]} phases  the chart axis, from `axisPhases`
  * @param {Finding[]} findings
  */
-function bodyMapCard(rows, findings) {
+function bodyMapCard(rows, phases, findings) {
   if (!rows.length) return null;
 
   const name = (/** @type {import('../domain/rhythm.js').BodyRow} */ row) =>
@@ -438,6 +445,7 @@ function bodyMapCard(rows, findings) {
       after: row.after,
       before: row.before,
     })),
+    phases,
     summary: list.map((row) => `${name(row)}: ${whenText(row.when).toLowerCase()}, in ${row.cyclesWith} of ${row.cyclesTotal} cycles.`).join(' '),
   });
 
@@ -452,7 +460,7 @@ function bodyMapCard(rows, findings) {
   const more = timed.slice(MAP_ROWS);
 
   return insightCard('body', title,
-    'Things you log in most cycles, lined up against your period. Darker means more of your cycles.',
+    'Things you log in most cycles, lined up against your cycle. Darker means more of your cycles.',
     [
       shown.length > 0 && grid(shown),
       more.length > 0 && el('details', { class: 'insight-more' }, [
@@ -473,10 +481,10 @@ function bodyMapCard(rows, findings) {
  * shaded; if they do not, that is a finding too, and the title says that.
  *
  * @param {ReturnType<typeof moodCurve>} curve
- * @param {number} periodDays
+ * @param {string[]} phases  the chart axis, from `axisPhases`
  * @param {Finding[]} findings
  */
-function moodCard(curve, periodDays, findings) {
+function moodCard(curve, phases, findings) {
   if (!curve) return null;
   const f = curve.finding;
 
@@ -503,10 +511,10 @@ function moodCard(curve, periodDays, findings) {
         before: pct(curve.before),
         min: 0, max: 100,
         ticks: [{ value: 0, label: '0%' }, { value: 50, label: '50%' }, { value: 100, label: '100%' }],
-        periodDays,
+        phases,
         window: f ? f.window : 0,
         reference: f ? f.restRate * 100 : null,
-        referenceLabel: f ? 'the rest of your cycle' : '',
+        referenceLabel: f ? `the rest of your cycle (${Math.round(f.restRate * 100)}%)` : '',
         summary: f
           ? `Hard moods on ${Math.round(f.windowRate * 100)}% of days in the ${f.window} days before your period, `
             + `against ${Math.round(f.restRate * 100)}% the rest of the time.`
@@ -550,10 +558,10 @@ function duration(minutes) {
  * and 8 hours filled the whole card and every night looked like a crisis.
  *
  * @param {ReturnType<typeof sleepCurve>} curve
- * @param {number} periodDays
+ * @param {string[]} phases  the chart axis, from `axisPhases`
  * @param {Finding[]} findings
  */
-function sleepCard(curve, periodDays, findings) {
+function sleepCard(curve, phases, findings) {
   if (!curve) return null;
   const f = curve.finding;
 
@@ -577,10 +585,10 @@ function sleepCard(curve, periodDays, findings) {
         before: curve.before,
         min: 4, max: 10,
         ticks: [4, 6, 8, 10].map((h) => ({ value: h, label: `${h}h` })),
-        periodDays,
+        phases,
         window: f ? 7 : 0,
         reference: f ? f.restMean : null,
-        referenceLabel: f ? 'the rest of your cycle' : '',
+        referenceLabel: f ? `the rest of your cycle (${f.restMean.toFixed(1)}h)` : '',
         summary: f
           ? `About ${f.windowMean.toFixed(1)} hours a night in the week before your period, `
             + `against ${f.restMean.toFixed(1)} the rest of the time.`
@@ -989,13 +997,16 @@ function openReadingGuide() {
         + 'A dot outside it is ringed, and the dashed line is your own average.'),
       entry('Periods',
         'Each row is one period, newest at the top, with one dot per day. Darker dots were heavier days. '
-        + 'A dotted outline is spotting.'),
+        + 'A dotted outline is spotting, and the ringed column is your usual heaviest day.'),
+      entry('The coloured band',
+        'Your ring from Today, laid flat: your period on the left, the day before your next one on '
+        + 'the right, in the same colours. Every chart below sits on it, so each mark is read against '
+        + 'the part of your cycle under it.'),
       entry('When things hit',
-        'Squares on the left are the first days of your period. Squares on the right are the days '
-        + 'before your next one. The darker a square, the more of your cycles had it on that day.'),
+        'The darker a square, the more of your cycles had it on that day.'),
       entry('Mood and sleep curves',
-        'Left is the start of your period, right is the day before the next one. The pink patch on '
-        + 'the left is your period; the lilac patch on the right is the stretch the title is about.'),
+        'The grey patch is the stretch the title is about. The dashed line is your average for the '
+        + 'rest of your cycle, to compare against.'),
       entry('What goes with it',
         'Two bars: how often something happened on days with the condition, and on all your other days. '
         + 'The numbers are days, so you can see how much each bar rests on.'),
