@@ -59,7 +59,12 @@ jobs:
   # The cost is honest: this adds a Chromium download and about six minutes to
   # every deploy. A deploy is not a thing that needs to be fast.
   probes:
-    runs-on: ubuntu-latest
+    # Pinned, not ubuntu-latest: Playwright is pinned below (1.56.1), and a
+    # pinned Playwright only knows the OS images that existed when it shipped.
+    # When ubuntu-latest moved to 26.04, `playwright install` refused the
+    # runner and every probe run failed before testing anything, which also
+    # blocks the deploy. Move both pins together.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
       run:
