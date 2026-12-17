@@ -12,9 +12,14 @@
  *
  * The first two share one horizontal axis: the days after a period starts on
  * the left, the days before the next one on the right. Lining things up
- * against *her period* rather than a day number is the point — "day 26" means
+ * against *her period* rather than a day number is the point: "day 26" means
  * a different thing in a 26-day cycle than in a 32-day one, while "three days
  * before your period" means the same thing every time.
+ *
+ * That axis is drawn the same way everywhere, as her ring laid flat: a band in
+ * the ring's own phase colours, each stretch named under it (`phaseBand`).
+ * She reads the ring every day, so every chart that sits on this band reads
+ * the same way without a legend to learn. The partner's Rhythm uses it too.
  *
  * Same data-zone rules as chart.js: thin strokes, tabular numerals, no motion,
  * and a text summary on every chart for screen readers.
@@ -52,6 +57,113 @@ function joined(after, before) {
   return [...after.slice(0, SIDE), ...before.slice(0, SIDE).reverse()];
 }
 
+/* ── The shared axis: her ring, laid flat ──────────────────────────────── */
+
+/** The names written under the band. "Fertile" rather than "Ovulatory": it is what her calendar calls it. */
+const BAND_NAMES = /** @type {Record<string, string>} */ ({
+  menstrual: 'Period', follicular: 'Follicular', ovulatory: 'Fertile', luteal: 'Luteal',
+});
+
+/** The colour token for each phase, the same ones the ring draws with. */
+const BAND_TOKENS = /** @type {Record<string, string>} */ ({
+  menstrual: '--period', follicular: '--follicular', ovulatory: '--fertile', luteal: '--luteal',
+});
+
+/**
+ * Which phase each of the axis's 28 slots falls in, from the ring's own
+ * segments, so the band and the ring can never disagree.
+ *
+ * The axis is not proportional: its left half counts days from the period's
+ * start and its right half counts days back from the next one. A segment
+ * boundary on day `d` of an average `total`-day cycle therefore lands at slot
+ * `d` when it is in the first fortnight, and at `28 - (total - d)` when it is
+ * counted from the end. The luteal phase is about 14 days in every cycle, so
+ * its start lands on the middle of the axis whatever her cycle length.
+ *
+ * @param {{id: string, from: number, to: number}[]} segments  fractions of the cycle, as `ringSegments` returns
+ * @param {number} total  her average cycle length
+ * @returns {string[]}  28 phase ids, left to right
+ */
+export function axisPhases(segments, total) {
+  const slots = SIDE * 2;
+  const at = (/** @type {number} */ fraction) => {
+    const day = fraction * total;
+    const slot = day <= SIDE ? day : slots - (total - day);
+    return Math.round(Math.min(slots, Math.max(0, slot)));
+  };
+  const out = Array.from({ length: slots }, () => '');
+  for (const seg of segments) {
+    for (let i = Math.max(0, at(seg.from)); i < at(seg.to); i += 1) out[i] = seg.id;
+  }
+  // Anything a rounding gap left blank takes its left neighbour's phase.
+  for (let i = 0; i < slots; i += 1) if (!out[i]) out[i] = out[i - 1] ?? 'menstrual';
+  return out;
+}
+
+/**
+ * Runs of the same phase, for drawing and naming each stretch once.
+ * @param {string[]} phases
+ */
+function runsOf(phases) {
+  /** @type {{id: string, from: number, to: number}[]} */
+  const runs = [];
+  phases.forEach((id, i) => {
+    const last = runs[runs.length - 1];
+    if (last && last.id === id) last.to = i + 1;
+    else runs.push({ id, from: i, to: i + 1 });
+  });
+  return runs;
+}
+
+/**
+ * The band in SVG, for charts drawn in SVG. Each stretch is named under it
+ * when there is room for the word; a stretch too short to name is still drawn.
+ *
+ * @param {Element} chart
+ * @param {{x: number, y: number, width: number}} at
+ * @param {string[]} phases  from `axisPhases`
+ */
+function bandSvg(chart, at, phases) {
+  const slotW = at.width / phases.length;
+  for (const run of runsOf(phases)) {
+    const x = at.x + run.from * slotW;
+    const w = (run.to - run.from) * slotW;
+    chart.append(svg('rect', {
+      class: `band-seg is-${run.id}`, x: x + 0.75, y: at.y, width: Math.max(0, w - 1.5), height: 6, rx: 3,
+      style: `fill: var(${BAND_TOKENS[run.id]})`,
+    }));
+    if (run.to - run.from >= 3) {
+      chart.append(svg('text', {
+        class: 'chart-label band-name', x: x + w / 2, y: at.y + 18, 'text-anchor': 'middle',
+        text: BAND_NAMES[run.id] ?? '',
+      }));
+    }
+  }
+}
+
+/**
+ * The same band in HTML, for the grid charts. Laid out on the same 28 columns
+ * as the rows above it, so a cell sits exactly over its stretch of the band.
+ *
+ * @param {string[]} phases  from `axisPhases`
+ * @param {{today?: number|null}} [opts]  a slot to mark as today
+ */
+export function phaseBand(phases, { today = null } = {}) {
+  const runs = runsOf(phases);
+  return el('div', { class: 'phase-band', 'aria-hidden': 'true', style: { '--band-cols': String(phases.length) } }, [
+    ...runs.map((run) => el('span', {
+      class: `band-seg is-${run.id}`,
+      style: { gridColumn: `${run.from + 1} / ${run.to + 1}`, background: `var(${BAND_TOKENS[run.id]})` },
+    })),
+    ...runs.map((run) => el('span', {
+      class: 'band-name',
+      style: { gridColumn: `${run.from + 1} / ${run.to + 1}` },
+      text: run.to - run.from >= 3 ? BAND_NAMES[run.id] ?? '' : '',
+    })),
+    today != null ? el('span', { class: 'band-today', style: { gridColumn: `${today + 1} / ${today + 2}` } }) : null,
+  ]);
+}
+
 /**
  * A smooth line across her cycle.
  *
@@ -61,19 +173,19 @@ function joined(after, before) {
  * @param {number} opts.min
  * @param {number} opts.max
  * @param {{value: number, label: string}[]} opts.ticks
- * @param {number} [opts.periodDays]     shaded at the left, in the period colour
+ * @param {string[]} opts.phases         the axis band, from `axisPhases`
  * @param {number} [opts.window]         the days-before stretch the finding is about, shaded
  * @param {number|null} [opts.reference] a dashed line, e.g. the rest-of-cycle average
  * @param {string} [opts.referenceLabel]
  * @param {string} opts.summary
  */
 export function rhythmCurve({
-  after, before, min, max, ticks, periodDays = 5, window = 0, reference = null,
+  after, before, min, max, ticks, phases, window = 0, reference = null,
   referenceLabel = '', summary,
 }) {
   const width = 320;
-  const height = 168;
-  const pad = { top: 14, right: 8, bottom: 30, left: 34 };
+  const height = 176;
+  const pad = { top: 14, right: 8, bottom: 38, left: 34 };
   const plotW = width - pad.left - pad.right;
   const plotH = height - pad.top - pad.bottom;
   const slots = SIDE * 2;
@@ -90,17 +202,6 @@ export function rhythmCurve({
   });
 
   const slotW = plotW / slots;
-
-  // The period, in its own colour, so the left edge reads as "your period"
-  // without a legend.
-  if (periodDays > 0) {
-    chart.append(svg('rect', {
-      class: 'rhythm-zone-period',
-      x: pad.left, y: pad.top,
-      width: slotW * Math.min(SIDE, periodDays), height: plotH,
-      rx: 4,
-    }));
-  }
 
   // The stretch the title is talking about.
   if (window > 0) {
@@ -122,13 +223,6 @@ export function rhythmCurve({
       text: tick.label,
     }));
   }
-
-  // Where the two halves meet. Not a real day boundary in every cycle, so it
-  // is drawn as a quiet seam rather than an axis.
-  chart.append(svg('line', {
-    class: 'rhythm-seam',
-    x1: pad.left + plotW / 2, x2: pad.left + plotW / 2, y1: pad.top, y2: pad.top + plotH,
-  }));
 
   if (reference != null) {
     chart.append(svg('line', {
@@ -168,14 +262,8 @@ export function rhythmCurve({
     chart.append(svg('path', { class: 'rhythm-line', d }));
   }
 
-  const base = pad.top + plotH + 16;
-  chart.append(svg('text', { class: 'chart-label', x: pad.left, y: base, text: 'Period starts' }));
-  chart.append(svg('text', {
-    class: 'chart-label', x: pad.left + plotW / 2, y: base, 'text-anchor': 'middle', text: 'Middle',
-  }));
-  chart.append(svg('text', {
-    class: 'chart-label', x: pad.left + plotW, y: base, 'text-anchor': 'end', text: 'Next period',
-  }));
+  // The axis: her ring laid flat, each stretch named in the ring's colours.
+  bandSvg(chart, { x: pad.left, y: pad.top + plotH + 8, width: plotW }, phases);
 
   /*
     The key sits under the chart, not on it. Written on the plot, the label
@@ -202,10 +290,6 @@ function plural(n, word) {
   return `${n} ${word}${n === 1 ? '' : 's'}`;
 }
 
-/** Days shown on each side of the body map. Fewer than the curve: it has to fit a row label. */
-const MAP_AFTER = 7;
-const MAP_BEFORE = 10;
-
 /**
  * When each symptom tends to show up, one row per symptom.
  *
@@ -213,31 +297,28 @@ const MAP_BEFORE = 10;
  * the name says the same thing in words, so the grid is the picture and never
  * the only way to get the answer.
  *
+ * The cells sit on the same 28 columns as the band at the top, so each one is
+ * read against the stretch of her cycle above it, exactly as on the curves.
+ *
  * @param {Object} opts
  * @param {{label: string, sentence: string, after: (number|null)[], before: (number|null)[]}[]} opts.rows
+ * @param {string[]} opts.phases  the axis band, from `axisPhases`
  * @param {string} opts.summary
  */
-export function bodyMapGrid({ rows, summary }) {
+export function bodyMapGrid({ rows, phases, summary }) {
   const cell = (/** @type {number|null} */ rate) => el('span', {
     class: `map-cell${rate ? ' has-value' : ''}`,
     style: rate ? { '--heat': String(Math.min(1, 0.18 + rate * 0.82)) } : {},
   });
 
   return el('div', { class: 'body-map', role: 'img', 'aria-label': summary }, [
-    el('div', { class: 'map-axis', 'aria-hidden': 'true' }, [
-      el('span', { class: 'map-axis-after', text: 'Your period →' }),
-      el('span', { class: 'map-axis-before', text: '← Before the next' }),
-    ]),
+    phaseBand(phases),
     ...rows.map((row) => el('div', { class: 'map-row' }, [
       el('div', { class: 'map-row-head' }, [
         el('span', { class: 'map-row-label', text: row.label }),
         el('span', { class: 'map-row-sentence', text: row.sentence }),
       ]),
-      el('div', { class: 'map-cells', 'aria-hidden': 'true' }, [
-        ...row.after.slice(0, MAP_AFTER).map(cell),
-        el('span', { class: 'map-gap' }),
-        ...row.before.slice(0, MAP_BEFORE).reverse().map(cell),
-      ]),
+      el('div', { class: 'map-cells', 'aria-hidden': 'true' }, joined(row.after, row.before).map(cell)),
     ])),
   ]);
 }
@@ -286,9 +367,15 @@ export function fingerprint({ rows, highlightDay = null, summary }) {
         el('span', { class: 'fp-cell has-flow', style: { '--flow': String(FLOW_STRENGTH[flow]) } }),
         flow[0].toUpperCase() + flow.slice(1),
       ])),
-      // Only when some period day has no flow logged: a mark is named where it is drawn.
+      // Each of these only when it is drawn: a mark is named where it appears.
+      rows.some((r) => r.flows.includes('spotting')) ? el('span', { class: 'fp-key' }, [
+        el('span', { class: 'fp-cell is-spotting' }), 'Spotting',
+      ]) : null,
       rows.some((r) => r.flows.includes('unknown')) ? el('span', { class: 'fp-key' }, [
         el('span', { class: 'fp-cell is-unknown' }), 'Not logged',
+      ]) : null,
+      highlightDay != null ? el('span', { class: 'fp-key' }, [
+        el('span', { class: 'fp-cell has-flow is-highlight', style: { '--flow': '0.62' } }), 'Usual heaviest',
       ]) : null,
     ]),
   ]);

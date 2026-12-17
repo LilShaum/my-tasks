@@ -262,7 +262,7 @@ console.log('\nfive periods marked, so four completed cycles');
   const guide = await page.$eval('.sheet-body', (n) => n.textContent ?? '');
   ok('it explains the ringed dot', /ringed/.test(guide));
   ok('it explains the darker dots and squares', /darker/i.test(guide));
-  ok('it explains which way the curves run', /Left is the start of your period/i.test(guide));
+  ok('it explains which way the charts run', /your period on the left/i.test(guide));
   ok('and it repeats that none of it is a diagnosis',
     /Nothing here is a diagnosis/i.test(guide));
 

@@ -254,6 +254,33 @@ console.log('\nregular: seven cycles of 27 to 30 days');
   check(/less the week before/.test(titles.sleep ?? ''), 'the sleep title says she sleeps less the week before', String(titles.sleep));
   check((await page.$$('#insight-sleep svg.rhythm-chart')).length === 1, 'and draws the curve');
 
+  // One axis everywhere: every cycle chart sits on the same band, her ring
+  // laid flat, and every colour on it is named under it.
+  const bands = await page.evaluate(() => {
+    const read = (/** @type {Element} */ host) => ({
+      ids: [...host.querySelectorAll('.band-seg')].map((s) => [...s.classList].find((c) => c.startsWith('is-'))),
+      names: [...host.querySelectorAll('.band-name')].map((n) => n.textContent).filter(Boolean),
+    });
+    return ['#insight-body .phase-band', '#insight-mood svg.rhythm-chart', '#insight-sleep svg.rhythm-chart']
+      .map((sel) => { const n = document.querySelector(sel); return n ? read(n) : null; });
+  });
+  check(bands.every(Boolean), 'the body map and both curves sit on the phase band', JSON.stringify(bands));
+  check(bands.every((b) => b && JSON.stringify(b.ids) === JSON.stringify(bands[0]?.ids)),
+    'and it is the same band on each', JSON.stringify(bands.map((b) => b?.ids)));
+  check(bands.every((b) => b && b.ids[0] === 'is-menstrual' && b.ids[b.ids.length - 1] === 'is-luteal'),
+    'running from her period to the luteal days before the next', JSON.stringify(bands[0]?.ids));
+  check(bands.every((b) => b && b.names.length === b.ids.length),
+    'with every stretch named', JSON.stringify(bands.map((b) => b?.names)));
+  const oldAxis = await page.$$eval('#view-insights', (n) => n.map((v) => v.textContent ?? '').join(' '));
+  check(!/Your period →|Before the next|Period starts/.test(oldAxis), 'and none of the old private axes is left');
+  const fpKeys = await page.$$eval('#insight-periods .fp-key', (n) => n.map((k) => k.textContent ?? ''));
+  const fpMarks = await page.evaluate(() => ({
+    spotting: !!document.querySelector('#insight-periods .fp-row:not(.fp-head) .is-spotting'),
+    highlight: !!document.querySelector('#insight-periods .fp-row:not(.fp-head) .is-highlight'),
+  }));
+  check((!fpMarks.spotting || fpKeys.includes('Spotting')) && (!fpMarks.highlight || fpKeys.includes('Usual heaviest')),
+    'every mark on the period chart is in its key', JSON.stringify({ fpKeys, fpMarks }));
+
   // What goes with what.
   const values = await page.$$eval('#insight-pairs .pb-value', (n) => n.map((v) => v.textContent ?? ''));
   check(values.length >= 2 && values.every((v) => /^\d+ of \d+$/.test(v)),
