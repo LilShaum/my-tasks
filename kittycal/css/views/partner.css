@@ -5,16 +5,12 @@
    scoped to her own theme with [data-theme] where it is drawn.
    ───────────────────────────────────────────────────────────────────────── */
 
-/* What each kind of thing is drawn in, everywhere: list rows, month bars. */
-.pa-item, .pa-when-row {
-  --tone: var(--primary);
-}
-.is-period   { --tone: var(--period); }
-.is-fertile  { --tone: var(--fertile); }
-.is-body     { --tone: var(--primary); }
-.is-mood     { --tone: var(--luteal); }
-.is-sleep    { --tone: color-mix(in oklab, var(--luteal) 55%, var(--ink-2)); }
-.is-easy     { --tone: var(--follicular); }
+/*
+  Colour rule for his app: the phase colours (period, fertile, luteal,
+  follicular) mean where she is in her cycle, on the ring, the week, the
+  month and Rhythm's band, and nothing else. Her patterns (cramps, harder
+  days, sleep) are told apart by icon and name, never by a phase colour.
+*/
 
 /* ── The door ──────────────────────────────────────────────────────────── */
 .door .onb-step { gap: var(--sp-3); }
@@ -134,18 +130,22 @@
 .pa-key li.is-now { color: var(--ink); font-weight: 700; }
 .pa-key .phase-dot { width: 10px; height: 10px; }
 
-/* What is likely: each thing, when it usually happens, one thing that helps. */
-.pa-items { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
+/* What is likely: one list, each thing and one thing that helps. */
+.pa-items {
+  list-style: none;
+  margin: 0;
+  padding: var(--sp-1) var(--sp-3);
+  border-radius: var(--r-lg);
+  background: var(--surface-2);
+}
 .pa-item {
   display: grid;
   grid-template-columns: 36px 1fr;
   align-items: start;
   gap: var(--sp-3);
-  padding: var(--sp-3);
-  border-radius: var(--r-lg);
-  background: var(--surface-2);
-  border-left: 4px solid var(--tone);
+  padding: var(--sp-3) 0;
 }
+.pa-item + .pa-item { border-top: 1px solid var(--line-soft); }
 .pa-item-icon {
   display: grid;
   place-items: center;
@@ -184,8 +184,20 @@
 .pa-day.is-predicted { border: 2px dashed var(--period-pred); }
 .pa-day.is-predicted .pa-day-num { color: var(--period-pred); }
 .pa-day.is-fertile { background: var(--fertile-soft); }
-.pa-day.is-harder { background: var(--luteal-soft); }
-.pa-day.is-easy { background: color-mix(in oklab, var(--follicular) 30%, var(--card)); }
+.pa-day.is-luteal { background: var(--luteal-soft); }
+/* Harder days: her pattern, so a mark of its own rather than a phase colour. */
+.pa-day.is-harder, .cal-cell.is-harder { position: relative; }
+.pa-day.is-harder::after, .cal-cell.is-harder::after, .cal-legend-swatch.is-harder::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 5px;
+  width: 14px;
+  height: 3px;
+  margin-left: -7px;
+  border-radius: 2px;
+  background: var(--ink-2);
+}
 .pa-legend { margin-top: var(--sp-1); justify-content: center; }
 .pa-week-note { font-size: var(--fs-sm); color: var(--ink-2); text-align: center; }
 
@@ -201,10 +213,8 @@
 .pa-day-head { display: flex; align-items: center; gap: var(--sp-2); font-weight: 700; margin-bottom: var(--sp-3); }
 
 /* ── His calendar ──────────────────────────────────────────────────────── */
-.cal-cell.is-easy { background: color-mix(in oklab, var(--follicular) 30%, var(--card)); }
-.cal-cell.is-harder { background: var(--luteal-soft); color: var(--ink); }
-.cal-legend-swatch.is-easy { background: color-mix(in oklab, var(--follicular) 60%, var(--card)); border-color: var(--follicular); }
-.cal-legend-swatch.is-harder { background: var(--luteal-soft); border-color: var(--luteal); }
+.cal-legend-swatch.is-harder { position: relative; background: transparent; border-color: var(--line); }
+.cal-legend-swatch.is-harder::after { bottom: 2px; width: 8px; margin-left: -4px; height: 2px; }
 .pa-picked { margin-top: var(--sp-4); display: grid; gap: var(--sp-2); }
 .pa-picked .pa-day-head { margin-bottom: 0; font-weight: 600; color: var(--ink-2); }
 .pa-picked-tip { text-align: center; }
@@ -216,46 +226,18 @@
 .pa-month { margin-bottom: var(--sp-4); }
 
 /*
-  What usually happens when: each row carries a thin track of her month, from
-  one period to the next, so where things land can be compared by eye as well
-  as read. The tick on each track is today.
+  What usually happens when: one chart. The band along the top is her ring
+  laid flat with today marked; each row's days sit on the same 28 columns,
+  with today's column outlined in every row (the grid itself is the body
+  map's, from insights.css).
 */
 .pa-when-h { font-size: var(--fs-sm); margin: var(--sp-4) 0 var(--sp-2); }
-.pa-when { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
-.pa-when-row {
-  display: grid;
-  grid-template-columns: 36px 1fr;
-  gap: var(--sp-3);
-  padding: var(--sp-3);
-  border-radius: var(--r-lg);
-  background: var(--surface-2);
-}
-.pa-when-row.is-now { background: var(--card); box-shadow: inset 0 0 0 var(--bw-data) var(--line); }
-.pa-when-body { display: grid; gap: 4px; min-width: 0; }
 .pa-when-top { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
-.pa-when-track {
-  position: relative;
-  height: 6px;
-  margin-top: 4px;
-  border-radius: var(--r-pill);
-  background: color-mix(in oklab, var(--ink-3) 18%, transparent);
-}
-.pa-when-bar {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  min-width: 6px;
-  border-radius: var(--r-pill);
-  background: var(--tone);
-}
-.pa-when-track::after {
-  content: '';
-  position: absolute;
-  top: -3px;
-  bottom: -3px;
-  left: calc(100% * var(--at, 0));
-  border-left: 2px solid var(--ink);
-}
+.pa-when-name { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.pa-when-mark { width: 18px; height: 18px; color: var(--primary-line); }
+.pa-when-row .map-row-sentence { margin: 2px 0 var(--sp-2); }
+.pa-when-row .map-cell.is-period { background: var(--period); }
+.pa-when-row .map-cell.is-today { outline: 2px solid var(--ink); outline-offset: 0; opacity: 1; }
 
 .pa-progress { margin-top: var(--sp-3); display: grid; gap: var(--sp-2); }
 .pa-progress .pa-when-h { margin: 0; }

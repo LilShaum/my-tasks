@@ -305,7 +305,17 @@ const titles = await his.page.$$eval('.pa-item-title', (n) => n.map((c) => c.tex
 check(titles.includes('Bloating'), 'likely today comes from her own pattern: bloating', JSON.stringify(titles));
 check(titles.includes('Harder days'), 'and harder days', JSON.stringify(titles));
 const lines = await his.page.$$eval('.pa-item-text', (n) => n.map((c) => c.textContent?.trim() ?? ''));
-check(lines.length >= 2 && lines.every((t) => /^Usually /.test(t)), 'each says when it usually happens for her', JSON.stringify(lines));
+check(lines.length >= 2 && lines.every((t) => t && !/^Usually /.test(t)), 'each says what helps, and leaves when it usually comes to Rhythm', JSON.stringify(lines));
+check(await his.page.locator('.pa-today .pa-items').count() === 1, 'all of it in one list, not a card per thing');
+/*
+  One colour, one meaning: the week strip may only fill a day with a phase
+  colour the ring also uses, and harder days are a mark, not a fill.
+*/
+const weekFills = await his.page.$$eval('.pa-day', (n) => n.flatMap((d) => [...d.classList].filter((c) => /^is-(?!today)/.test(c))));
+check(weekFills.every((c) => ['is-period', 'is-predicted', 'is-fertile', 'is-luteal', 'is-harder'].includes(c)),
+  'the week is drawn only in phase fills and the harder-days mark', JSON.stringify(weekFills));
+check(!(await his.page.locator('.pa-day.is-easy, .cal-cell.is-easy').count()), 'no fill borrows a phase colour for a pattern');
+check(await his.page.locator('.pa-day.is-harder').count() >= 1, 'and harder days carry their mark');
 check(lines.every((t) => t.length < 130), 'in a line or two');
 check(await his.page.locator('.pa-help, .pa-chip, .pa-dot').count() === 0, 'no separate help list, chips or unexplained dots');
 const key = await his.page.locator('.pa-key').textContent().catch(() => '') ?? '';
@@ -329,10 +339,12 @@ await tab(his.page, 'insights');
 check(/Mia’s rhythm/.test(await his.page.locator('#app-title-text').textContent() ?? ''), 'Rhythm is titled with her name');
 const rows = await his.page.$$eval('.pa-when-row .pa-item-title', (n) => n.map((c) => c.textContent?.trim()));
 check(rows.includes('Period') && rows.includes('Bloating'), 'her month lists her period and her own patterns', JSON.stringify(rows));
-check(await his.page.locator('.pa-when-track').count() >= 2, 'each placed on a track of her month with today marked');
+check(await his.page.locator('.pa-when .phase-band .band-today').count() === 1, 'one chart: her ring laid flat along the top, with today marked once');
+check(await his.page.$$eval('.pa-when-row', (rows) => rows.every((r) => r.querySelectorAll('.map-cell').length === 28
+  && r.querySelectorAll('.map-cell.is-today').length === 1)), 'every row on the same 28 columns, today outlined in each');
 check(await his.page.locator('#view-insights .pa-bar, #view-insights .pa-coming, #view-insights .pa-tile').count() === 0, 'and nothing that repeats Today or Calendar: no month bar, no dates list, no number tiles');
 const rowText = await his.page.locator('.pa-when').innerText();
-check(/Next: \w{3} \d+ \w{3}/.test(rowText) || /Until \w{3} \d+ \w{3}/.test(rowText), 'each with the dates it lands on', rowText.slice(0, 200));
+check(/Next: \w{3}\s\d+\s\w{3}/.test(rowText) || /Until \w{3}\s\d+\s\w{3}/.test(rowText), 'each with the dates it lands on', rowText.slice(0, 200));
 check(!/hasn’t shared patterns/.test(await his.page.locator('#view-insights').innerText()), 'and no “not enough history” line when there are patterns');
 check(/dependable/i.test(await his.page.locator('.pa-dependable').textContent().catch(() => '') ?? ''), 'how far ahead he can plan, said once');
 check(!(await wider(his.page)), 'Rhythm fits a 390px phone');

@@ -538,6 +538,8 @@ export function isDue(snap, day, today) {
  * @property {string} icon   a symptom id or a moment emoji, drawn by the view
  * @property {string} title  the thing: "Bloating", "Period, day 2"
  * @property {string} text   when it usually happens, then one thing that helps
+ * @property {string} when   the first half of `text` alone ("Usually the first 2 days of her period")
+ * @property {string} tip    the second half alone: the one thing that helps
  */
 
 /**
@@ -568,36 +570,34 @@ export function dayItems(snap, day, today, limit = 4) {
 
   /** @type {DayItem[]} */
   const out = [];
+  /**
+   * @param {string} key @param {string} icon @param {string} title
+   * @param {string} when @param {string} tip
+   */
+  const add = (key, icon, title, when, tip) => out.push({
+    key, icon, title, when, tip, text: [when && `${when}.`, tip].filter(Boolean).join(' '),
+  });
   if (day.period === 'logged') {
-    out.push({ key: 'period', icon: '🩸', title: `Period, day ${day.cycleDay}`,
-      text: line(day.cycleDay <= 2 ? 'period-start' : 'period-later') });
+    add('period', '🩸', `Period, day ${day.cycleDay}`, '', line(day.cycleDay <= 2 ? 'period-start' : 'period-later'));
   } else if (due) {
-    out.push({ key: 'due', icon: '🗓️', title: 'Period due any day', text: line('due') });
+    add('due', '🗓️', 'Period due any day', '', line('due'));
   } else if (day.period === 'expected') {
-    out.push({ key: 'period', icon: '🩸',
-      title: day.untilNext === 0 ? 'Period likely to start' : `Period likely, day ${day.cycleDay}`,
-      text: line(day.cycleDay <= 2 ? 'period-start' : 'period-later') });
+    add('period', '🩸', day.untilNext === 0 ? 'Period likely to start' : `Period likely, day ${day.cycleDay}`,
+      '', line(day.cycleDay <= 2 ? 'period-start' : 'period-later'));
   } else if (day.untilNext >= 1 && day.untilNext <= 2) {
-    out.push({ key: 'soon', icon: '🗓️',
-      title: day.untilNext === 1 ? 'Period likely tomorrow' : 'Period likely in 2 days', text: line('soon') });
+    add('soon', '🗓️', day.untilNext === 1 ? 'Period likely tomorrow' : 'Period likely in 2 days', '', line('soon'));
   }
   for (const lane of day.lanes) {
     // Not "cramps, day 4" of a period that has not been confirmed.
     if (due && lane.from > 0) continue;
     const key = lane.kind === 'mood' ? 'harder-days' : lane.kind === 'sleep' ? 'sleep' : lane.id;
-    const tip = line(key, out.length);
-    out.push({
-      key,
-      icon: lane.kind === 'mood' ? '💭' : lane.kind === 'sleep' ? '🌙' : lane.id,
-      title: lane.label,
-      text: `${laneWhen(lane, bleed)}.${tip ? ` ${tip}` : ''}`,
-    });
+    add(key, lane.kind === 'mood' ? '💭' : lane.kind === 'sleep' ? '🌙' : lane.id, lane.label,
+      laneWhen(lane, bleed), line(key, out.length));
   }
   if (day.easy && snap.easy) {
-    out.push({ key: 'easy', icon: '🌟', title: 'One of her easier days',
-      text: `${laneWhen(snap.easy, bleed)}. ${line('easy')}` });
+    add('easy', '🌟', 'One of her easier days', laneWhen(snap.easy, bleed), line('easy'));
   }
-  if (day.phase === 'fertile') out.push({ key: 'fertile', icon: '🌷', title: 'Fertile window', text: line('fertile') });
+  if (day.phase === 'fertile') add('fertile', '🌷', 'Fertile window', '', line('fertile'));
   return out.slice(0, limit);
 }
 
