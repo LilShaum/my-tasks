@@ -260,6 +260,19 @@ test('sleepCurve: sleep drops before the period, as negative minutes', () => {
   assert.equal(curve.after[0], 8);
 });
 
+test('sleepCurve: short nights are an hour under her own usual, as a share per day', () => {
+  // She usually sleeps 8; the week before her period, 6.5. Those nights are short.
+  const { logs, cycles } = world([28, 28, 28], ({ before }) => ({ sleep: before <= 7 ? 6.5 : 8 }));
+  const curve = /** @type {NonNullable<ReturnType<typeof sleepCurve>>} */ (sleepCurve(logs, cycles));
+  assert.equal(curve.usual, 8);
+  assert.equal(curve.short.before[0], 1);
+  assert.equal(curve.short.after[0], 0);
+  // Someone who always sleeps 6 is not short of sleep every night: her usual is 6.
+  const steady = world([28, 28, 28], () => ({ sleep: 6 }));
+  const flat = /** @type {NonNullable<ReturnType<typeof sleepCurve>>} */ (sleepCurve(steady.logs, steady.cycles));
+  assert.ok([...flat.short.after, ...flat.short.before].every((v) => v == null || v === 0));
+});
+
 test('sleepCurve: a rise is positive, and under 20 minutes is nothing', () => {
   const longer = world([28, 28, 28], ({ before }) => ({ sleep: before <= 7 ? 9 : 7.5 }));
   assert.equal(sleepCurve(longer.logs, longer.cycles)?.finding?.minutes, 90);

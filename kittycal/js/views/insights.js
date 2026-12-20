@@ -35,7 +35,7 @@ import {
 import { labelOf, isMood } from '../data/taxonomy.js';
 import * as acog from '../domain/acog.js';
 import { trendChart, lineChart } from '../ui/chart.js';
-import { rhythmCurve, bodyMapGrid, fingerprint, pairedBars, axisPhases } from '../ui/insight-charts.js';
+import { cycleBars, bodyMapGrid, fingerprint, pairedBars, axisPhases } from '../ui/insight-charts.js';
 import { openSheet } from '../ui/sheet.js';
 import { spotArt, emblem, momentIcon } from '../ui/mascot.js';
 import { openReport } from './report.js';
@@ -66,8 +66,8 @@ export function renderInsights(host) {
   */
   const lengthPoints = cycleLengthPoints(cycles);
   const fp = periodFingerprint(logs, cycles);
-  // Moods have their own curve below, so the body map is the body: symptoms
-  // and anything she named herself.
+  // Moods are one row of their own on the map (a hard mood, of any kind), so
+  // the symptom rows are the body: symptoms and anything she named herself.
   const map = bodyMap(logs, cycles, 16).filter((row) => row.kind !== 'moods');
   const mood = moodCurve(logs, cycles);
   const sleep = sleepCurve(logs, cycles);
@@ -85,9 +85,7 @@ export function renderInsights(host) {
   const cards = {
     cycle: cycleCard(logs, cycles, lengthPoints, prediction, age, findings),
     periods: periodsCard(fp, cycles, today, findings),
-    body: bodyMapCard(map, phases, findings),
-    mood: moodCard(mood, phases, findings),
-    sleep: sleepCard(sleep, phases, findings),
+    body: bodyMapCard(map, mood, sleep, phases, findings),
     pairs: goesWithCard(pairs, settings, findings),
     bbt: bbtCard(logs, cycles, settings),
     trends: trendCard(logs, settings),
@@ -104,8 +102,8 @@ export function renderInsights(host) {
   /** @type {[string, (HTMLElement|null)[]][]} */
   const groups = [
     ['Your cycle', [cards.cycle, cards.periods]],
-    ['Your rhythm', [cards.body, cards.mood]],
-    ['Sleep and water', [cards.sleep, cards.pairs]],
+    ['Your rhythm', [cards.body]],
+    ['Sleep and water', [cards.pairs]],
     ['Measurements', [cards.bbt, cards.trends]],
     ['Read and share', [cards.notes, cards.report]],
   ];
@@ -135,7 +133,7 @@ export function renderInsights(host) {
       glance ? coming : null,
       // Only offered once there is a chart to explain. Before that it would be
       // a guide to things she cannot see.
-      Object.values(cards).some((card) => card?.querySelector('.chart, .body-map, .fingerprint, .paired-bars'))
+      Object.values(cards).some((card) => card?.querySelector('.chart, .cycle-bars, .body-map, .fingerprint, .paired-bars'))
         ? readingGuideButton() : null,
       footnote(),
     ]),
@@ -211,8 +209,9 @@ const CHART_MIN = 3;
  *
  * Length, regularity, how far the forecasts have been off, and every past
  * cycle were separate cards, all answering versions of the same question. The
- * answer is the title; the dots are the evidence; the forecast record is one
- * line; the full list folds away.
+ * answer is the title; one bar per cycle is the evidence; the forecast record
+ * is one line. The bars are also the list: each opens its cycle, so the
+ * separate "See every cycle" list that repeated them is gone.
  *
  * @param {Record<DateKey, DayLog>} logs
  * @param {Cycle[]} cycles
@@ -224,7 +223,6 @@ const CHART_MIN = 3;
 function cycleCard(logs, cycles, points, prediction, age, findings) {
   if (!points.length) return null;
 
-  const stats = summarize(points.map((p) => p.length));
   const recent = points.slice(-CHART_POINTS);
   const recentStats = summarize(recent.map((p) => p.length));
   const max = acog.cycleMaxFor(age);
@@ -262,65 +260,33 @@ function cycleCard(logs, cycles, points, prediction, age, findings) {
   const record = predictionAccuracy(cycles);
 
   return insightCard('cycle', title,
-    `Your last ${plural(recent.length, 'cycle')}, averaging ${Math.round(recentStats.mean ?? 0)} days. `
-      + `The shaded band is the typical ${acog.CYCLE_MIN} to ${max}.`,
+    `Your last ${plural(recent.length, 'cycle')}, one bar each, newest at the top, averaging `
+      + `${Math.round(recentStats.mean ?? 0)} days. Tap a bar to see what you logged.`,
     [
-      trendChart({
-        data: recent.map((point) => ({
-          label: fmtMonth(point.start),
-          value: point.length,
-          flagged: !acog.isCycleTypical(point.length, age),
-        })),
-        average: stats.mean ?? undefined,
-        normalBand: [acog.CYCLE_MIN, max],
-        unit: 'd',
+      cycleBars({
+        rows: [...recent].reverse().map((point) => {
+          const cycle = cycles.find((c) => c.start === point.start);
+          return {
+            label: fmtDayMonth(point.start),
+            length: point.length,
+            period: cycle?.periodLength ?? 0,
+            outside: !acog.isCycleTypical(point.length, age),
+            open: cycle ? () => { haptic(); openCycleDetail(logs, cycle, prediction.avgCycleLength); } : undefined,
+          };
+        }),
+        band: [acog.CYCLE_MIN, max],
         summary: `Your last ${recent.length} cycle lengths, from ${recentStats.min} to `
           + `${recentStats.max} days. `
           + (outside ? `${plural(outside, 'cycle')} outside the typical range.` : 'All within the typical range.'),
       }),
       outside > 0 && el('p', { class: 'hint-sm', text:
-        `The ringed ${outside === 1 ? 'dot is a cycle' : 'dots are cycles'} outside the typical range. `
+        `${outside === 1 ? 'One bar ends' : `${outside} bars end`} outside the shaded zone: `
+        + `${outside === 1 ? 'a cycle' : 'cycles'} longer or shorter than typical. `
         + 'One now and then is common; several in a row is worth mentioning to a doctor.' }),
       record.total >= MIN_SCORED && el('p', { class: 'insight-note', text: record.hits === record.total
         ? `All ${record.total} of Kittycal's period forecasts landed within ${CLOSE_ENOUGH} days.`
         : `${record.hits} of ${record.total} of Kittycal's period forecasts landed within ${CLOSE_ENOUGH} days.` }),
-      cycleList(logs, cycles, prediction.avgCycleLength),
     ]);
-}
-
-/**
- * Every past cycle, folded away under the chart. A dot cannot be opened; a row
- * can, which is the route from "that odd one in March" to what she logged in it.
- *
- * @param {Record<DateKey, DayLog>} logs
- * @param {Cycle[]} cycles
- * @param {number} average
- */
-function cycleList(logs, cycles, average) {
-  if (cycles.length < 2) return null;
-  const recent = [...cycles].reverse().slice(0, 12);
-
-  return el('details', { class: 'insight-more' }, [
-    el('summary', { text: 'See every cycle' }),
-    el('ul', { class: 'cycle-list' }, recent.map((cycle) => {
-      const running = !cycle.complete || cycle.length == null;
-      const delta = running || cycle.length == null ? null : cycle.length - average;
-      return el('li', {}, [
-        el('button', {
-          type: 'button',
-          class: 'cycle-row',
-          onclick: () => { haptic(); openCycleDetail(logs, cycle, average); },
-        }, [
-          el('span', { class: 'cycle-row-date', text: fmtDayMonth(cycle.start) }),
-          el('span', { class: 'cycle-row-len num', text: running ? 'now' : `${cycle.length}d` }),
-          el('span', { class: 'cycle-row-delta num', text: delta == null || Math.abs(delta) <= 1
-            ? '' : delta > 0 ? `+${delta}` : String(delta) }),
-          el('span', { class: 'cycle-row-period num', text: `${cycle.periodLength}d bleed` }),
-          el('span', { class: 'row-value', 'aria-hidden': 'true', text: '›' }),
-        ]),
-      ]);
-    })),
-  ]);
 }
 
 /**
@@ -383,8 +349,8 @@ function periodsCard(fp, cycles, today, findings) {
 
 /* ── Your rhythm ────────────────────────────────────────────────────────── */
 
-/** Rows shown before "Show more". Five is what fits on a phone without scrolling the card. */
-const MAP_ROWS = 5;
+/** Rows shown before "Show more". Six is what fits on a phone without scrolling the card. */
+const MAP_ROWS = 6;
 
 /**
  * Where a row's symptom lands, in words.
@@ -404,125 +370,176 @@ function whenText(when) {
 }
 
 /**
- * When in my cycle does each thing hit?
+ * What does my cycle do to me, and when?
+ *
+ * One map of her whole cycle: a row for each thing that comes at a particular
+ * point in it, symptoms, harder moods and short nights alike, every row drawn
+ * the same way (darker means it happened in more of her cycles) on the same
+ * axis, her ring laid flat. The rows run in cycle order, so the card reads
+ * top to bottom like the month does.
+ *
+ * Moods and sleep used to be two line charts of their own, on a percentage
+ * scale and an hours scale. Reading either meant reading numbers off the side
+ * first, and both said one thing: this gets worse in the days before her
+ * period. As rows they say it in the same picture as the bloating, which is
+ * the insight none of them gave alone: what the days before her period bring,
+ * all together. The title says that in words.
  *
  * Lined up against her period rather than a day number, so "bloating, from
  * about three days before" is the same claim in a 26-day cycle and a 32-day one.
  *
- * @param {import('../domain/rhythm.js').BodyRow[]} rows
+ * @param {import('../domain/rhythm.js').BodyRow[]} rows  symptoms
+ * @param {ReturnType<typeof moodCurve>} mood
+ * @param {ReturnType<typeof sleepCurve>} sleep
  * @param {string[]} phases  the chart axis, from `axisPhases`
  * @param {Finding[]} findings
  */
-function bodyMapCard(rows, phases, findings) {
-  if (!rows.length) return null;
+function bodyMapCard(rows, mood, sleep, phases, findings) {
+  /**
+   * @typedef {Object} MapRow
+   * @property {string} name
+   * @property {string} sentence
+   * @property {(number|null)[]} after
+   * @property {(number|null)[]} before
+   * @property {'period'|'middle'|'before'} where
+   * @property {number} pos    where it starts, for cycle order
+   * @property {string} said   how the title says it
+   */
+  /** @type {MapRow[]} */
+  const timed = [];
+  /** @type {string[]} */
+  const untied = [];
+  /** @type {string[]} */
+  const steady = [];
+
+  const posOf = (/** @type {import('../domain/rhythm.js').When} */ when) =>
+    (when.where === 'period' ? when.from : when.where === 'middle' ? 15 : 100 - when.from);
+
+  // Harder moods and short nights lead: they are the two she cannot see on
+  // her body, and the two the line charts used to carry.
+  const mf = mood?.finding;
+  if (mood && mf) {
+    timed.push({
+      name: 'Harder moods',
+      sentence: `The ${mf.window} days before your period · ${times(mf.windowRate, mf.restRate).replace('as often', 'as often as other days')}`,
+      after: mood.after,
+      before: mood.before,
+      where: 'before',
+      pos: 100 - mf.window,
+      said: 'harder moods',
+    });
+    findings.push({
+      icon: '💭',
+      text: `Harder moods come ${times(mf.windowRate, mf.restRate)} in the days before your period.`,
+      target: 'body',
+      weight: 4,
+    });
+  } else if (mood) {
+    steady.push('your mood');
+  }
+
+  const sf = sleep?.finding;
+  if (sleep && sf && sf.minutes < 0) {
+    timed.push({
+      name: 'Short nights',
+      sentence: `The week before your period · about ${duration(sf.minutes)} less a night`,
+      after: sleep.short.after,
+      before: sleep.short.before,
+      where: 'before',
+      pos: 100 - 7,
+      said: 'shorter nights',
+    });
+    findings.push({
+      icon: '🌙',
+      text: `You sleep about ${duration(sf.minutes)} less the week before your period.`,
+      target: 'body',
+      weight: 3.5,
+    });
+  } else if (sleep && !sf) {
+    steady.push('your sleep');
+  }
 
   const name = (/** @type {import('../domain/rhythm.js').BodyRow} */ row) =>
     (row.kind === 'custom' ? row.id : labelOf(row.id));
 
-  /*
-    The title names the most useful row: one that comes before her period,
-    because that is the one she can see coming. Failing that, the most regular.
-  */
+  for (const row of rows) {
+    if (!row.when) { untied.push(name(row)); continue; }
+    timed.push({
+      name: name(row),
+      sentence: `${whenText(row.when)} · ${row.cyclesWith} of ${row.cyclesTotal} cycles`,
+      after: row.after,
+      before: row.before,
+      where: row.when.where,
+      pos: posOf(row.when),
+      said: name(row).toLowerCase(),
+    });
+  }
+
+  if (!timed.length && !untied.length) return null;
+
+  // A symptom that comes before her period is the most useful thing on the
+  // map, because she can see it coming. Give the strongest one a line of its own.
   const lead = rows.find((r) => r.when?.where === 'before') ?? rows.find((r) => r.when) ?? null;
-  let title = rows.some((r) => r.when)
-    ? 'What your body does through your cycle'
-    : 'What you log most is not tied to your cycle';
   if (lead?.when) {
     const n = name(lead);
-    title = lead.when.where === 'before'
+    const text = lead.when.where === 'before'
       ? `${n} usually starts ${lead.when.from <= 1 ? 'the day' : `about ${lead.when.from} days`} before your period`
       : lead.when.where === 'period'
         ? `${n} usually comes ${lead.when.from === lead.when.to ? `on day ${lead.when.from}` : `on days ${lead.when.from} to ${lead.when.to}`} of your period`
         : `${n} usually shows up mid-cycle`;
-    findings.push({ icon: '✨', text: `${title}.`, target: 'body', weight: lead.when.where === 'before' ? 3 : 2 });
+    findings.push({ icon: '✨', text: `${text}.`, target: 'body', weight: lead.when.where === 'before' ? 3 : 2 });
   }
 
-  /** @param {import('../domain/rhythm.js').BodyRow[]} list */
-  const grid = (list) => bodyMapGrid({
-    rows: list.map((row) => ({
-      label: name(row),
-      sentence: `${whenText(row.when)} · ${row.cyclesWith} of ${row.cyclesTotal} cycles`,
-      after: row.after,
-      before: row.before,
-    })),
-    phases,
-    summary: list.map((row) => `${name(row)}: ${whenText(row.when).toLowerCase()}, in ${row.cyclesWith} of ${row.cyclesTotal} cycles.`).join(' '),
-  });
+  /*
+    The title is what the map adds up to: everything that comes before her
+    period, in one sentence, because that is the stretch she can plan for.
+    Failing that, what her period brings, then mid-cycle.
+  */
+  const list = (/** @type {string[]} */ names) => (names.length <= 1 ? names.join('')
+    : names.length <= 4 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+      : `${names.slice(0, 3).join(', ')} and ${plural(names.length - 3, 'more thing')}`);
+  const where = (/** @type {MapRow['where']} */ w) => timed.filter((r) => r.where === w).sort((a, b) => a.pos - b.pos);
+  const upper = (/** @type {string} */ t) => t[0].toUpperCase() + t.slice(1);
+  const title = where('before').length ? `The days before your period bring ${list(where('before').map((r) => r.said))}`
+    : where('period').length ? `Your period brings ${list(where('period').map((r) => r.said))}`
+      : where('middle').length ? `${upper(list(where('middle').map((r) => r.said)))} ${where('middle').length > 1 ? 'show' : 'shows'} up mid-cycle`
+        : 'What you log most is not tied to your cycle';
 
   /*
-    Something she logs every cycle but at no particular point is still worth
-    knowing — "my headaches are not about my cycle" is an answer — but a row of
-    pale squares to say so is clutter. It gets one line instead.
+    Mood and sleep first, then the symptoms in the order rhythm.js ranked
+    them, cut to what fits on a phone; what is shown then runs in cycle order.
   */
-  const timed = rows.filter((r) => r.when);
-  const untied = rows.filter((r) => !r.when);
-  const shown = timed.slice(0, MAP_ROWS);
-  const more = timed.slice(MAP_ROWS);
+  const inOrder = (/** @type {MapRow[]} */ list) => [...list].sort((a, b) => a.pos - b.pos);
+  const shown = inOrder(timed.slice(0, MAP_ROWS));
+  const more = inOrder(timed.slice(MAP_ROWS));
+
+  /** @param {MapRow[]} list */
+  const grid = (list) => bodyMapGrid({
+    rows: list.map((row) => ({ label: row.name, sentence: row.sentence, after: row.after, before: row.before })),
+    phases,
+    summary: list.map((row) => `${row.name}: ${row.sentence.replace(' · ', ', ').toLowerCase()}.`).join(' '),
+  });
 
   return insightCard('body', title,
-    'Things you log in most cycles, lined up against your cycle. Darker means more of your cycles.',
+    'Each row is something you log, lined up against your cycle.',
     [
       shown.length > 0 && grid(shown),
       more.length > 0 && el('details', { class: 'insight-more' }, [
         el('summary', { text: `Show ${more.length} more` }),
         grid(more),
       ]),
+      /*
+        Something she logs every cycle but at no particular point is still
+        worth knowing ("my headaches are not about my cycle" is an answer), but
+        a row of pale squares to say so is clutter. It gets one line instead.
+      */
       untied.length > 0 && el('p', { class: 'map-untied', text:
-        `Not tied to your cycle: ${untied.map((r) => name(r)).join(', ')}. `
-        + 'You log these, but at no particular point in it.' }),
-    ]);
-}
-
-/**
- * Do I get PMS, and how much?
- *
- * One line: how often a hard mood was logged at each point in her cycle. If the
- * days before her period stand out, the title says so and the stretch is
- * shaded; if they do not, that is a finding too, and the title says that.
- *
- * @param {ReturnType<typeof moodCurve>} curve
- * @param {string[]} phases  the chart axis, from `axisPhases`
- * @param {Finding[]} findings
- */
-function moodCard(curve, phases, findings) {
-  if (!curve) return null;
-  const f = curve.finding;
-
-  const title = f
-    ? `Harder days bunch up in the ${f.window} days before your period`
-    : 'Your mood stays fairly steady through your cycle';
-  if (f) {
-    findings.push({
-      icon: '💭',
-      text: `Harder moods come ${times(f.windowRate, f.restRate)} in the days before your period.`,
-      target: 'mood',
-      weight: 4,
-    });
-  }
-
-  const pct = (/** @type {(number|null)[]} */ a) => a.map((v) => (v == null ? null : v * 100));
-
-  return insightCard('mood', title,
-    `How often you logged a hard mood, like irritable, sad or anxious, at each point in your cycle. `
-      + `${plural(curve.cycles, 'cycle')}.`,
-    [
-      rhythmCurve({
-        after: pct(curve.after),
-        before: pct(curve.before),
-        min: 0, max: 100,
-        ticks: [{ value: 0, label: '0%' }, { value: 50, label: '50%' }, { value: 100, label: '100%' }],
-        phases,
-        window: f ? f.window : 0,
-        reference: f ? f.restRate * 100 : null,
-        referenceLabel: f ? `the rest of your cycle (${Math.round(f.restRate * 100)}%)` : '',
-        summary: f
-          ? `Hard moods on ${Math.round(f.windowRate * 100)}% of days in the ${f.window} days before your period, `
-            + `against ${Math.round(f.restRate * 100)}% the rest of the time.`
-          : 'Hard moods are spread fairly evenly through your cycle.',
-      }),
-      f && el('p', { class: 'hint-sm', text:
-        'Lots of people feel this. It comes from progesterone falling just before a period. '
-        + 'If it is hard to live with, it is worth raising with a doctor; the report below carries it.' }),
+        `Not tied to your cycle: ${untied.join(', ')}. You log these, but at no particular point in it.` }),
+      steady.length > 0 && el('p', { class: 'map-untied', text:
+        `Steady through your cycle: ${steady.join(' and ')}.` }),
+      mf && el('p', { class: 'hint-sm', text:
+        'Harder moods before a period are common: progesterone falls just before it. '
+        + 'If they are hard to live with, it is worth raising with a doctor; the report below carries them.' }),
     ]);
 }
 
@@ -548,56 +565,6 @@ function duration(minutes) {
   const h = Math.floor(m / 60);
   const rest = Math.round((m - h * 60) / 5) * 5;
   return rest ? `${plural(h, 'hour')} ${rest} minutes` : plural(h, 'hour');
-}
-
-/**
- * Does my cycle affect my sleep?
- *
- * Average hours at each point in her cycle, on a fixed four-to-ten-hour scale.
- * The old chart fitted its scale to her data, so the difference between 7.5
- * and 8 hours filled the whole card and every night looked like a crisis.
- *
- * @param {ReturnType<typeof sleepCurve>} curve
- * @param {string[]} phases  the chart axis, from `axisPhases`
- * @param {Finding[]} findings
- */
-function sleepCard(curve, phases, findings) {
-  if (!curve) return null;
-  const f = curve.finding;
-
-  const title = f
-    ? `You sleep about ${duration(f.minutes)} ${f.minutes < 0 ? 'less' : 'more'} the week before your period`
-    : 'Your sleep stays steady through your cycle';
-  if (f) {
-    findings.push({
-      icon: '🌙',
-      text: `You sleep about ${duration(f.minutes)} ${f.minutes < 0 ? 'less' : 'more'} the week before your period.`,
-      target: 'sleep',
-      weight: 3.5,
-    });
-  }
-
-  return insightCard('sleep', title,
-    `Average hours slept at each point in your cycle. ${plural(curve.cycles, 'cycle')}.`,
-    [
-      rhythmCurve({
-        after: curve.after,
-        before: curve.before,
-        min: 4, max: 10,
-        ticks: [4, 6, 8, 10].map((h) => ({ value: h, label: `${h}h` })),
-        phases,
-        window: f ? 7 : 0,
-        reference: f ? f.restMean : null,
-        referenceLabel: f ? `the rest of your cycle (${f.restMean.toFixed(1)}h)` : '',
-        summary: f
-          ? `About ${f.windowMean.toFixed(1)} hours a night in the week before your period, `
-            + `against ${f.restMean.toFixed(1)} the rest of the time.`
-          : 'Your sleep is about the same through your cycle.',
-      }),
-      f && f.minutes < 0 && el('p', { class: 'hint-sm', text:
-        'Common in the days before a period, when progesterone drops and body temperature runs higher. '
-        + 'A cooler room and an earlier night can help.' }),
-    ]);
 }
 
 /**
@@ -679,8 +646,8 @@ function stillToCome({ cycles, complete, logs, settings, map, mood, sleep, pairs
   if (!map.length && complete < 3) waiting.push(`When your symptoms hit: after ${more(3 - complete)}.`);
   if (!mood) {
     waiting.push(complete < 3
-      ? `Your mood curve: after ${more(3 - complete)}, logging how you feel.`
-      : 'Your mood curve: keep answering "How are you feeling?" for a few more weeks.');
+      ? `How your mood moves through your cycle: after ${more(3 - complete)}, logging how you feel.`
+      : 'How your mood moves through your cycle: keep answering "How are you feeling?" for a few more weeks.');
   }
   if (!sleep && settings.askSleep) {
     waiting.push(complete < 2
@@ -970,8 +937,8 @@ function readingGuideButton() {
  *
  * Deliberately not a tutorial. Every chart on the screen already carries a
  * caption saying what it plots; what a caption has no room for is the encoding
- * — that a ringed dot means outside the typical range, that the mood bars are
- * shares rather than counts, that darker strips mean more cycles. Those are
+ * — that the start of each cycle bar is the period, that darker squares mean
+ * more cycles. Those are
  * the sentences here, and nothing else is.
  */
 
@@ -993,20 +960,15 @@ function openReadingGuide() {
         'Each card’s title is what your logs say. The chart underneath is the evidence, '
         + 'and the small line under the title says how much data it is based on.'),
       entry('Cycle length',
-        'One dot per cycle, oldest on the left. The shaded band is the typical range. '
-        + 'A dot outside it is ringed, and the dashed line is your own average.'),
+        'One bar per cycle, newest at the top. A longer bar is a longer cycle, and the coloured start of '
+        + 'each bar is your period. Bars that end inside the shaded zone are a typical length.'),
       entry('Periods',
         'Each row is one period, newest at the top, with one dot per day. Darker dots were heavier days. '
         + 'A dotted outline is spotting, and the ringed column is your usual heaviest day.'),
-      entry('The coloured band',
-        'Your ring from Today, laid flat: your period on the left, the day before your next one on '
-        + 'the right, in the same colours. Every chart below sits on it, so each mark is read against '
-        + 'the part of your cycle under it.'),
-      entry('When things hit',
-        'The darker a square, the more of your cycles had it on that day.'),
-      entry('Mood and sleep curves',
-        'The grey patch is the stretch the title is about. The dashed line is your average for the '
-        + 'rest of your cycle, to compare against.'),
+      entry('Your rhythm',
+        'The coloured band is your ring from Today, laid flat: your period on the left, the day before '
+        + 'your next one on the right. Each row under it is one square per day. The darker a square, '
+        + 'the more of your cycles had it on that day.'),
       entry('What goes with it',
         'Two bars: how often something happened on days with the condition, and on all your other days. '
         + 'The numbers are days, so you can see how much each bar rests on.'),

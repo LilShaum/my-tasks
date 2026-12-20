@@ -172,7 +172,7 @@ console.log('\nregular: seven cycles of 27 to 30 days');
   const { ctx, page, errors } = await open('regular');
 
   const titles = {};
-  for (const id of ['cycle', 'periods', 'body', 'mood', 'sleep', 'pairs', 'trends']) {
+  for (const id of ['cycle', 'periods', 'body', 'pairs', 'trends']) {
     titles[id] = await titleOf(page, id);
   }
 
@@ -207,18 +207,30 @@ console.log('\nregular: seven cycles of 27 to 30 days');
   // The cycle card.
   check(/^Regular/.test(titles.cycle ?? ''), 'the cycle title is the finding: it starts "Regular"', String(titles.cycle));
   check(/^Regular: your cycles run \d+ to \d+ days$/.test(titles.cycle ?? ''), 'and gives the range', String(titles.cycle));
-  check((await page.$$('#insight-cycle .chart')).length === 1, 'with the cycle-length chart under it');
+  // One bar per cycle: the longer the bar, the longer the cycle. No y-axis to read.
+  const bars = await page.$$eval('#insight-cycle .cb-row', (n) => n.map((b) => ({
+    w: b.querySelector('.cb-bar')?.getBoundingClientRect().width ?? 0,
+    len: Number((b.querySelector('.cb-len')?.textContent ?? '').replace(/\D/g, '')),
+    period: b.querySelector('.cb-period')?.getBoundingClientRect().width ?? 0,
+  })));
+  check(bars.length === 7, 'the cycle card draws one bar per cycle', String(bars.length));
+  check(bars.every((b) => b.len >= 27 && b.len <= 30), 'each labelled with its length in days', JSON.stringify(bars.map((b) => b.len)));
+  const pxPerDay = bars.map((b) => b.w / b.len);
+  check(Math.max(...pxPerDay) - Math.min(...pxPerDay) < 0.5, 'and every bar is drawn to the same scale', JSON.stringify(pxPerDay));
+  check(bars.every((b) => b.period > 0 && b.period < b.w / 3), 'each bar starts with its period, in the period colour');
+  check((await page.$$('#insight-cycle .chart, #insight-cycle details.insight-more')).length === 0,
+    'with no line chart and no separate list repeating the bars');
+  const legend = await page.$eval('#insight-cycle .cb-legend', (n) => n.textContent ?? '').catch(() => '');
+  check(/Period/.test(legend) && /Rest of the cycle/.test(legend) && /Typical length, 21 to 35 days/.test(legend),
+    'every colour on it is named', legend);
+  check(/27 to 30 days/.test(await page.$eval('#insight-cycle .cycle-bars .sr-only', (n) => n.textContent ?? '')),
+    'and a screen reader gets the summary');
   const note = await page.$eval('#insight-cycle .insight-note', (n) => n.textContent ?? '').catch(() => '');
   check(/of Kittycal's period forecasts landed within \d+ days/.test(note), 'and one sentence on how close the forecasts were', note);
-  const rows = await page.$$('#insight-cycle details.insight-more .cycle-row');
-  check(rows.length >= 7, '"See every cycle" folds away a row per cycle', String(rows.length));
-  check(await page.$eval('#insight-cycle details.insight-more summary', (s) => s.textContent) === 'See every cycle',
-    'under that name');
-  await page.$eval('#insight-cycle details.insight-more', (d) => { d.open = true; });
-  await rows[0].click();
+  await page.locator('#insight-cycle .cb-row').first().click();
   await page.waitForSelector('.sheet[data-open="true"]');
   check(/Cycle from/.test(await page.$eval('.sheet[data-open="true"]', (s) => s.textContent ?? '')),
-    'and a row opens that cycle');
+    'and a bar opens that cycle');
   await page.keyboard.press('Escape');
   await page.waitForTimeout(450);
 
@@ -238,7 +250,7 @@ console.log('\nregular: seven cycles of 27 to 30 days');
   const body = await page.$('#insight-body .body-map');
   check(body != null, 'the body map is drawn', String(titles.body));
   const bodyText = await page.$eval('#insight-body', (n) => n.textContent ?? '').catch(() => '');
-  check(!/Irritable/i.test(bodyText), 'and leaves moods to the mood curve (no "Irritable" row)', bodyText.slice(0, 160));
+  check(!/Irritable/i.test(bodyText), 'moods are one row, not a row per mood (no "Irritable" row)', bodyText.slice(0, 160));
   const moodsInMap = await page.evaluate(async () => {
     const { CATEGORIES, labelOf } = await import('/js/data/taxonomy.js');
     const moodLabels = CATEGORIES.find((c) => c.id === 'moods').options.map((o) => labelOf(o.id));
@@ -248,11 +260,24 @@ console.log('\nregular: seven cycles of 27 to 30 days');
   check(moodsInMap.length === 0, 'none of the rows is a mood', moodsInMap.join(', '));
   check((await page.$$('#insight-body .map-row')).length >= 1, 'and it has at least one row');
 
-  // Mood and sleep curves.
-  check(/before your period/.test(titles.mood ?? ''), 'the mood title names the days before her period', String(titles.mood));
-  check((await page.$$('#insight-mood svg.rhythm-chart')).length === 1, 'and draws the curve');
-  check(/less the week before/.test(titles.sleep ?? ''), 'the sleep title says she sleeps less the week before', String(titles.sleep));
-  check((await page.$$('#insight-sleep svg.rhythm-chart')).length === 1, 'and draws the curve');
+  // Moods and sleep are rows on the same map, not line charts of their own.
+  const mapRows = await page.$$eval('#insight-body .map-row', (n) => n.map((r) => ({
+    label: r.querySelector('.map-row-label')?.textContent ?? '',
+    sentence: r.querySelector('.map-row-sentence')?.textContent ?? '',
+  })));
+  const labels = mapRows.map((r) => r.label);
+  check(labels.includes('Harder moods') && labels.includes('Short nights'), 'harder moods and short nights are rows on the map', labels.join(', '));
+  check(/4 days before your period/.test(mapRows.find((r) => r.label === 'Harder moods')?.sentence ?? ''),
+    'the mood row says when', JSON.stringify(mapRows.find((r) => r.label === 'Harder moods')));
+  check(/less a night/.test(mapRows.find((r) => r.label === 'Short nights')?.sentence ?? ''),
+    'the sleep row says how much less', JSON.stringify(mapRows.find((r) => r.label === 'Short nights')));
+  check((await page.$$('#insight-mood, #insight-sleep, #view-insights svg.rhythm-chart')).length === 0,
+    'and the two line charts are gone');
+  check(labels.indexOf('Cramps') < labels.indexOf('Bloating') && labels.indexOf('Short nights') < labels.indexOf('Tender breasts'),
+    'rows run in cycle order, period first, the day before last', labels.join(', '));
+  check(/^The days before your period bring .*harder moods.*bloating/.test(titles.body ?? ''),
+    'the title is what the map adds up to: what the days before her period bring', String(titles.body));
+  check(/Darker: in more of your cycles/.test(bodyText), 'and the darkness is named on the card');
 
   // One axis everywhere: every cycle chart sits on the same band, her ring
   // laid flat, and every colour on it is named under it.
@@ -261,12 +286,10 @@ console.log('\nregular: seven cycles of 27 to 30 days');
       ids: [...host.querySelectorAll('.band-seg')].map((s) => [...s.classList].find((c) => c.startsWith('is-'))),
       names: [...host.querySelectorAll('.band-name')].map((n) => n.textContent).filter(Boolean),
     });
-    return ['#insight-body .phase-band', '#insight-mood svg.rhythm-chart', '#insight-sleep svg.rhythm-chart']
+    return ['#insight-body .phase-band']
       .map((sel) => { const n = document.querySelector(sel); return n ? read(n) : null; });
   });
-  check(bands.every(Boolean), 'the body map and both curves sit on the phase band', JSON.stringify(bands));
-  check(bands.every((b) => b && JSON.stringify(b.ids) === JSON.stringify(bands[0]?.ids)),
-    'and it is the same band on each', JSON.stringify(bands.map((b) => b?.ids)));
+  check(bands.every(Boolean), 'the map sits on the phase band', JSON.stringify(bands));
   check(bands.every((b) => b && b.ids[0] === 'is-menstrual' && b.ids[b.ids.length - 1] === 'is-luteal'),
     'running from her period to the luteal days before the next', JSON.stringify(bands[0]?.ids));
   check(bands.every((b) => b && b.names.length === b.ids.length),
@@ -289,10 +312,9 @@ console.log('\nregular: seven cycles of 27 to 30 days');
   // The guide appears because there are charts to explain.
   check((await page.$$('.guide-button')).length === 1, 'the reading guide is offered');
 
-  // Sleep and water are not repeated as counters: each has its own cycle
-  // card. With no weight or steps logged, there is no numbers card at all.
+  // Sleep and water are not repeated as counters: sleep is a row on the map.
+  // With no weight or steps logged, there is no numbers card at all.
   check(titles.trends == null, 'no "recent numbers" card repeating sleep and water as counters', String(titles.trends));
-  check(titles.sleep != null, 'sleep keeps its own card, through the cycle', String(titles.sleep));
 
   check(errors.length === 0, 'no page errors', errors.join(' | '));
   await ctx.close();
@@ -308,6 +330,8 @@ console.log('\nirregular: cycles of 26 to 45 days, periods past a week');
   check(/vary/.test(cycle ?? ''), 'the cycle title says her cycles vary', String(cycle));
   const periods = await titleOf(page, 'periods');
   check(/more than 7 days/.test(periods ?? ''), 'the periods title says they ran past 7 days', String(periods));
+  const ragged = await page.$$eval('#insight-cycle .cb-row', (n) => n.map((r) => r.classList.contains('is-outside')));
+  check(ragged.filter(Boolean).length === 3, 'the three cycles outside 21 to 35 days are the marked bars', JSON.stringify(ragged));
 
   const glance = await page.$$eval('.glance-card .glance-item .glance-text', (n) => n.map((t) => t.textContent ?? ''));
   check(glance.some((t) => /past 7 days/.test(t)), 'At a glance includes it', JSON.stringify(glance));
@@ -338,7 +362,7 @@ console.log('\nnew: one period and twelve days of logs');
   // Twelve nights of sleep are enough for the plain sleep chart under "Your recent
   // numbers", so the guide is legitimately on offer; what must be absent is every
   // card that needs several cycles.
-  check((await page.$$('#insight-cycle, #insight-periods, #insight-body, #insight-mood, #insight-sleep, #insight-pairs')).length === 0,
+  check((await page.$$('#insight-cycle, #insight-periods, #insight-body, #insight-pairs')).length === 0,
     'none of the cards that need cycles is drawn');
   const guides = (await page.$$('.guide-button')).length;
   const drawn = (await page.$$('#view-insights .chart')).length;
@@ -456,8 +480,9 @@ console.log('\nregular, dark colour scheme');
     return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 < 0.35;
   });
   check(dark, 'the page really is dark');
-  check((await page.$$('#view-insights .insight-card')).length >= 5, 'the cards render');
-  check((await page.$$('#view-insights svg.rhythm-chart')).length === 2, 'with both curves drawn');
+  check((await page.$$('#view-insights .insight-card')).length >= 4, 'the cards render');
+  check((await page.$$('#view-insights .cb-row')).length === 7, 'with the cycle bars drawn');
+  check((await page.$$('#view-insights .map-row')).length >= 5, 'and the cycle map');
   const cards = await page.$$eval('#view-insights .insight-card', (n) => n.map((c) => {
     const b = c.getBoundingClientRect();
     return b.width > 0 && b.height > 0;

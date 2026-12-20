@@ -470,6 +470,7 @@ const BAD_SLEEP = ['restless-sleep', 'insomnia'];
  * @param {Record<DateKey, DayLog>} logs
  * @param {Cycle[]} cycles
  * @returns {{after: (number|null)[], before: (number|null)[],
+ *   short: {after: (number|null)[], before: (number|null)[]}, usual: number,
  *   restless: {after: (number|null)[], before: (number|null)[]},
  *   cycles: number, finding: SleepFinding|null}|null}
  */
@@ -505,9 +506,26 @@ export function sleepCurve(logs, cycles) {
     }
   }
 
+  /*
+    A short night is one at least an hour under her own usual (the median of
+    every night she logged in these cycles), so the share of short nights at
+    each point reads the same way as every other row on the map: darker means
+    it happened in more of her cycles. Her usual, not a textbook eight hours:
+    someone who always sleeps six is not short of sleep every night.
+  */
+  const all = [];
+  for (const cycle of complete) {
+    for (const date of cycleDates(cycle)) if (logs[date] && logs[date].sleep != null) all.push(logs[date].sleep);
+  }
+  all.sort((a, b) => a - b);
+  const usual = all[Math.floor(all.length / 2)];
+  const short = alignedSeries(logs, complete, (log) => (log.sleep == null ? null : (log.sleep <= usual - 1 ? 1 : 0)));
+
   return {
     after: means(hours.after),
     before: means(hours.before),
+    short: { after: means(short.after), before: means(short.before) },
+    usual,
     restless: { after: means(restless.after), before: means(restless.before) },
     cycles: complete.length,
     finding,
