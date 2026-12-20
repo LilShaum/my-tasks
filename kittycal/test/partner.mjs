@@ -312,9 +312,12 @@ check(await his.page.locator('.pa-today .pa-items').count() === 1, 'all of it in
   colour the ring also uses, and harder days are a mark, not a fill.
 */
 const weekFills = await his.page.$$eval('.pa-day', (n) => n.flatMap((d) => [...d.classList].filter((c) => /^is-(?!today)/.test(c))));
-check(weekFills.every((c) => ['is-period', 'is-predicted', 'is-fertile', 'is-luteal', 'is-harder'].includes(c)),
-  'the week is drawn only in phase fills and the harder-days mark', JSON.stringify(weekFills));
-check(!(await his.page.locator('.pa-day.is-easy, .cal-cell.is-easy').count()), 'no fill borrows a phase colour for a pattern');
+check(weekFills.every((c) => ['is-period', 'is-predicted', 'is-fertile', 'is-luteal', 'is-harder', 'is-easy'].includes(c)),
+  'the week is drawn only in phase fills and the harder- and easier-day marks', JSON.stringify(weekFills));
+check(await his.page.evaluate(() => [...document.querySelectorAll('.pa-day.is-easy, .pa-day.is-harder')]
+  .filter((d) => !d.matches('.is-luteal, .is-fertile, .is-period, .is-predicted, .is-today'))
+  .every((d) => getComputedStyle(d).backgroundColor === getComputedStyle(document.querySelector('.pa-day:not([class*=" is-"])') ?? d).backgroundColor)),
+  'no pattern borrows a phase colour: its mark is the only difference from a plain day');
 check(await his.page.locator('.pa-day.is-harder').count() >= 1, 'and harder days carry their mark');
 check(lines.every((t) => t.length < 130), 'in a line or two');
 check(await his.page.locator('.pa-help, .pa-chip, .pa-dot').count() === 0, 'no separate help list, chips or unexplained dots');

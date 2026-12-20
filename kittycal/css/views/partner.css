@@ -215,6 +215,22 @@
 /* ── His calendar ──────────────────────────────────────────────────────── */
 .cal-legend-swatch.is-harder { position: relative; background: transparent; border-color: var(--line); }
 .cal-legend-swatch.is-harder::after { bottom: 2px; width: 8px; margin-left: -4px; height: 2px; }
+/* Easier days: the same place under the date, drawn open, so the two never read as one. */
+.pa-day.is-easy, .cal-cell.is-easy, .cal-legend-swatch.is-easy { position: relative; }
+.pa-day.is-easy::after, .cal-cell.is-easy::after, .cal-legend-swatch.is-easy::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  width: 12px;
+  height: 3px;
+  margin-left: -6px;
+  border-radius: 2px;
+  border: 1.5px solid var(--ink-2);
+  background: transparent;
+}
+.cal-legend-swatch.is-easy { background: transparent; border-color: var(--line); }
+.cal-legend-swatch.is-easy::after { bottom: 1px; width: 8px; margin-left: -4px; height: 2px; border-width: 1px; }
 .pa-picked { margin-top: var(--sp-4); display: grid; gap: var(--sp-2); }
 .pa-picked .pa-day-head { margin-bottom: 0; font-weight: 600; color: var(--ink-2); }
 .pa-picked-tip { text-align: center; }

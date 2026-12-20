@@ -482,15 +482,16 @@ function likelyList(snap, day, today, { brief = false } = {}) {
  * her own calendar. A due period is drawn over its expected days only; past
  * them, while it is still due, nothing is known to draw.
  *
- * Harder days are her own pattern, not a phase, so they get a mark of their
- * own under the number instead of borrowing a phase colour. They used to be
- * filled lavender, the ring's luteal, and easier days beige, its follicular:
- * the same colour named two ways on one screen.
+ * Harder and easier days are her own patterns, not phases, so each gets a
+ * mark of its own under the number instead of borrowing a phase colour. They
+ * used to be filled lavender, the ring's luteal, and beige, its follicular:
+ * the same colour named two ways on one screen. Easier days matter here
+ * because they are how he picks a good weekend (PRODUCT.md P2).
  *
  * @param {Snapshot} snap
  * @param {PartnerDay|null} d
  * @param {DateKey} today
- * @returns {string[]}  classes: at most one fill, then the harder-days mark
+ * @returns {string[]}  classes: at most one fill, then at most one mark
  */
 function dayLook(snap, d, today) {
   if (!d) return [];
@@ -502,7 +503,8 @@ function dayLook(snap, d, today) {
   } else if (d.phase === 'fertile') fill = 'is-fertile';
   else if (d.phase === 'luteal' && snap.phase) fill = 'is-luteal';
   const harder = d.lanes.some((l) => l.kind === 'mood') && d.period !== 'logged';
-  return [fill, harder ? 'is-harder' : null].filter((x) => x != null);
+  const easier = !harder && d.easy && !d.period;
+  return [fill, harder ? 'is-harder' : easier ? 'is-easy' : null].filter((x) => x != null);
 }
 
 /** What each look means, in the order the legend lists them: fills, then the mark. */
@@ -512,6 +514,7 @@ const LOOKS = /** @type {const} */ ([
   ['is-fertile', 'Fertile'],
   ['is-luteal', 'Luteal'],
   ['is-harder', 'Harder days'],
+  ['is-easy', 'Easier days'],
 ]);
 
 /**
