@@ -69,7 +69,9 @@ export const PHASES = {
     name: 'Ovulatory',
     heading: 'Ovulatory phase',
     summary:
-      'Your fertile window. An egg is released around now.',
+      // Not "around now": the window opens about five days before ovulation, and
+      // the ring beside this line can say "4 days to ovulation".
+      'Your fertile window. An egg is released during these days.',
     more:
       'A surge of a hormone called LH releases an egg, and oestrogen is at its ' +
       'peak. That’s behind the clear, stretchy discharge and the higher sex ' +

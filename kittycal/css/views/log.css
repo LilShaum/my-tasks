@@ -191,7 +191,7 @@
   flex-direction: column;
   gap: var(--sp-2);
   padding: var(--sp-3);
-  margin-top: var(--sp-2);
+  margin: var(--sp-2) 0 var(--sp-3);
   background: var(--surface-2);
   border-radius: var(--r-md);
 }
