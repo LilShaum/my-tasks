@@ -347,7 +347,7 @@ test('short sleep in the week before her period, with a sleep-dip finding, says 
   const [m] = ofKind(moments(w), 'logged').filter((x) => x.id.startsWith('sleepdip:'));
   assert.ok(m, 'a sleepdip moment');
   assert.match(m.text, /A short night\. Your sleep usually dips in the week before your period/);
-  assert.equal(m.anchor, 'insight-sleep');
+  assert.equal(m.anchor, 'insight-body');
   assert.equal(m.cooldown, null);
 
   // Six hours is not short; nor is a short night far from the period.
@@ -403,7 +403,7 @@ test('a finding is announced as new in Insights, with a place to open', () => {
   const dip = finds.find((m) => m.id === 'finding:sleep-dip');
   assert.ok(dip);
   assert.match(dip.text, /^New in Insights: you sleep less in the week before your period\./);
-  assert.equal(dip.anchor, 'insight-sleep');
+  assert.equal(dip.anchor, 'insight-body');
   assert.equal(dip.cooldown, null);
 });
 

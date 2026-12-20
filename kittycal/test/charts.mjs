@@ -122,7 +122,7 @@ const shapes = await page.$$eval('.chart', (nodes) => nodes.map((n) => {
   return { drawn: box.width / box.height, declared: vb[2] / vb[3], w: box.width };
 }));
 
-ok('every chart is on the page', shapes.length >= 2, String(shapes.length));
+ok('every chart is on the page', shapes.length >= 1, String(shapes.length));
 ok('and each keeps the aspect ratio it was drawn at',
   shapes.every((s) => Math.abs(s.drawn - s.declared) < 0.02),
   JSON.stringify(shapes.map((s) => [s.drawn.toFixed(2), s.declared.toFixed(2)])));
@@ -131,45 +131,49 @@ ok('none of them overflows the phone',
 
 console.log('\nthe cycle-length chart says what it is showing');
 
+/*
+  One bar per cycle (December 2026), replacing a line of dots on a days axis.
+  What the old checks guarded still holds, in the form the bars take: each row
+  is named by its date, the typical range is named, every value is spelled
+  out, and the odd cycle is marked by more than colour.
+*/
 const cycleCard = await page.$('#insight-cycle');
 ok('the cycle card is there and its title is the finding',
   cycleCard != null && /^(Regular|Your cycles)/.test(await cycleCard.$eval('h3', (h) => h.textContent ?? '')));
-const labels = await cycleCard.$$eval('.chart text', (n) => n.map((t) => t.textContent));
-
-ok('the x-axis is labelled with months, not row numbers',
-  labels.some((l) => /^[A-Z][a-z]{2}$/.test(l)) && !labels.includes('1'),
-  JSON.stringify(labels));
-
-ok('both edges of the typical range are numbered',
-  labels.includes('21') && labels.includes('35'), JSON.stringify(labels));
-
-ok('the newest cycle is called out by value',
-  labels.some((l) => /^\d+d$/.test(l)), JSON.stringify(labels));
-
-const marks = await cycleCard.$$eval('.chart circle', (n) => n.map((c) => ({
-  r: Number(c.getAttribute('r')),
-  fill: c.getAttribute('fill'),
+const rows = await cycleCard.$$eval('.cb-row', (n) => n.map((r) => ({
+  label: r.querySelector('.cb-label')?.textContent ?? '',
+  len: r.querySelector('.cb-len')?.textContent ?? '',
+  outside: r.classList.contains('is-outside'),
+  weight: getComputedStyle(r.querySelector('.cb-len')).fontWeight,
+  ring: getComputedStyle(r.querySelector('.cb-bar')).boxShadow,
 })));
+
+ok('each bar is labelled with the date its cycle began, not a row number',
+  rows.length > 0 && rows.every((r) => /^\d{1,2} [A-Z][a-z]{2}$/.test(r.label)), JSON.stringify(rows.map((r) => r.label)));
+
+const legend = await cycleCard.$eval('.cb-legend', (n) => n.textContent ?? '');
+ok('both edges of the typical range are named', /21 to 35 days/.test(legend), legend);
+
+ok('every cycle is called out by value', rows.every((r) => /^\d+ days$/.test(r.len)), JSON.stringify(rows.map((r) => r.len)));
 
 // Eight, not nine: a cycle only has a length once the next period has begun,
 // so the one currently running is not on the chart.
-ok('one dot per completed cycle', marks.filter((m) => m.r === 4).length === 8,
-  String(marks.filter((m) => m.r === 4).length));
+ok('one bar per completed cycle', rows.length === 8, String(rows.length));
 
 /*
   The 36-day cycle is the only one outside 21-35. It must be distinguishable
-  without relying on colour, so it carries a ring as well as the warn fill.
+  without relying on colour: its bar is outlined and its length is bold.
 */
-ok('the out-of-range cycle is ringed, not merely recoloured',
-  marks.filter((m) => m.r === 7 && m.fill === 'none').length === 1,
-  JSON.stringify(marks.filter((m) => m.r === 7)));
+const odd = rows.filter((r) => r.outside);
+ok('the out-of-range cycle is outlined and bold, not merely recoloured',
+  odd.length === 1 && odd[0].ring !== 'none' && Number(odd[0].weight) >= 700, JSON.stringify(odd));
 
-ok('and its value is spelled out', labels.includes('36d'), JSON.stringify(labels));
+ok('and its value is spelled out', odd[0]?.len === '36 days', JSON.stringify(odd));
 
 console.log('\nnothing overlaps');
 
 const collisions = await cycleCard.evaluate((card) => {
-  const texts = [...card.querySelectorAll('.chart text')];
+  const texts = [...card.querySelectorAll('.cb-label, .cb-len, .cb-key')];
   const boxes = texts.map((t) => ({ t: t.textContent, b: t.getBoundingClientRect() }));
   const hits = [];
   for (let i = 0; i < boxes.length; i += 1) {

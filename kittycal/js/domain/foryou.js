@@ -185,7 +185,7 @@ export function momentsFor({ today, logs, cycles, prediction, settings, hour, ph
     out.push({
       id: `sleepdip:${p.nextStart}`, kind: 'logged', icon: '🌙',
       text: 'A short night. Your sleep usually dips in the week before your period, so it’s not just you.',
-      anchor: 'insight-sleep', weight: 3.2, cooldown: null,
+      anchor: 'insight-body', weight: 3.2, cooldown: null,
     });
   }
 
@@ -244,10 +244,10 @@ export function momentsFor({ today, logs, cycles, prediction, settings, hour, ph
   const mood = moodCurve(logs, cycles);
   if (mood?.finding) {
     finding('mood-before', `harder days bunch up in the ${mood.finding.window} days before your period.`,
-      'insight-mood', '💭');
+      'insight-body', '💭');
   }
   if (sleep?.finding && sleep.finding.minutes < 0) {
-    finding('sleep-dip', 'you sleep less in the week before your period.', 'insight-sleep', '🌙');
+    finding('sleep-dip', 'you sleep less in the week before your period.', 'insight-body', '🌙');
   }
   if (pairs[0]) {
     const item = pairs[0];

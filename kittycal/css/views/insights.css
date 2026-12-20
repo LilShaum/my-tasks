@@ -342,58 +342,6 @@
   font-size: var(--fs-sm);
 }
 
-/*
-  Cycle by cycle.
-
-  A grid rather than flex, so the four columns line up down the list — the
-  whole point of the card is comparing one row against the next, and ragged
-  columns defeat that. The date column takes the slack; the three numeric ones
-  are sized to their content and tabular, so digits sit under digits.
-*/
-.cycle-list {
-  display: grid;
-  gap: var(--sp-1);
-  margin-top: var(--sp-2);
-  list-style: none;
-  padding: 0;
-}
-
-/*
-  Measured at 324x41 — three pixels under the 44px minimum the rest of the app
-  keeps, on a row that is a real control opening that cycle's detail.
-*/
-.cycle-row {
-  min-height: var(--tap);
-  display: grid;
-  grid-template-columns: 1fr auto 2.5rem auto 1rem;
-  align-items: center;
-  gap: var(--sp-2);
-  width: 100%;
-  padding: var(--sp-2);
-  border: var(--bw-data) solid var(--line-soft);
-  border-radius: var(--r-sm);
-  background: var(--card);
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.cycle-row:hover { border-color: var(--line); }
-
-.cycle-row-date { font-weight: 600; }
-
-.cycle-row-len,
-.cycle-row-delta,
-.cycle-row-period {
-  font-variant-numeric: tabular-nums;
-  font-size: var(--fs-sm);
-  color: var(--ink-2);
-}
-
-/* The comparison column, so a longer or shorter month is findable by eye. */
-.cycle-row-delta { text-align: right; font-weight: 700; color: var(--ink); }
-
 /* ── Redesigned charts (js/ui/insight-charts.js) ──────────────────────── */
 
 /* The finding is the card's title; this is what it rests on. */
@@ -403,26 +351,90 @@
   margin: 0;
 }
 
-/* Rhythm curve */
 /*
-  The stretch a finding is about. Neutral, not a phase colour: the band under
-  the chart owns the phase colours, and a lavender wash here would read as a
-  second luteal phase.
+  Cycle bars: one per cycle, newest at the top. The scale starts at zero, so
+  a 27 and a 30 look as close as they are. The typical range is a soft zone
+  behind the bar ends; the period is the first stretch of each bar, in the
+  period colour, and the rest of the cycle is a neutral ink so no second
+  phase colour is implied.
 */
-.rhythm-zone-window { fill: color-mix(in oklab, var(--ink-3) 14%, transparent); }
-.rhythm-grid { stroke: var(--line-soft); stroke-width: 1; }
-.rhythm-reference { stroke: var(--ink-3); stroke-width: 1; stroke-dasharray: 4 3; }
-.rhythm-area { fill: color-mix(in oklab, var(--primary-line) 14%, transparent); }
-.rhythm-line {
-  fill: none;
-  stroke: var(--primary-line);
-  stroke-width: 2.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+.cycle-bars { margin-top: var(--sp-3); }
+.cb-rows {
+  --cb-lab: 3.4em;
+  --cb-len: 4.2em;
+  --cb-gap: var(--sp-2);
+  --cb-pad: var(--sp-1);
+  --cb-plot: calc(100% - 2 * var(--cb-pad) - var(--cb-lab) - var(--cb-len) - 2 * var(--cb-gap));
+  position: relative;
+  display: grid;
 }
+.cb-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--cb-lab) 1fr var(--cb-len);
+  align-items: center;
+  gap: var(--cb-gap);
+  min-height: var(--tap);
+  width: 100%;
+  padding: 0 var(--cb-pad);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.cb-row:hover { background: color-mix(in oklab, var(--line-soft) 35%, transparent); }
+.cb-label { font-size: var(--fs-xs); color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cb-track { position: relative; height: 14px; }
+.cb-zone, .cb-swatch.is-zone {
+  background: color-mix(in oklab, var(--band) 22%, transparent);
+  border-inline: 1px solid color-mix(in oklab, var(--band) 60%, transparent);
+}
+.cb-zone {
+  position: absolute;
+  inset-block: 0;
+  left: calc(var(--cb-pad) + var(--cb-lab) + var(--cb-gap) + var(--cb-plot) * var(--z0));
+  width: calc(var(--cb-plot) * (var(--z1) - var(--z0)));
+  border-radius: var(--r-sm);
+}
+.cb-bar {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  display: block;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--ink-3) 60%, var(--card));
+  overflow: hidden;
+}
+.cb-period, .cb-swatch.is-period { display: block; height: 100%; background: var(--period); }
+.cb-swatch.is-rest { background: color-mix(in oklab, var(--ink-3) 60%, var(--card)); }
+.cb-len { font-size: var(--fs-sm); color: var(--ink-2); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.cb-row.is-outside .cb-len { color: var(--ink); font-weight: 700; }
+.cb-row.is-outside .cb-bar { box-shadow: 0 0 0 2px var(--card), 0 0 0 3.5px var(--ink); }
+.cb-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-3);
+  margin-top: var(--sp-2);
+  font-size: var(--fs-xs);
+  color: var(--ink-2);
+}
+.cb-key { display: inline-flex; align-items: center; gap: 6px; }
+.cb-swatch { display: inline-block; width: 14px; height: 10px; border-radius: 3px; }
 
 /* Body map */
 .body-map { margin-top: var(--sp-3); }
+.map-key {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: var(--sp-2);
+  font-size: var(--fs-xs);
+  color: var(--ink-2);
+}
+.map-key-ramp { display: inline-grid; grid-template-columns: repeat(4, 10px); gap: 2px; }
 
 /*
   The shared axis (insight-charts.js phaseBand): her ring laid flat, on the
@@ -445,7 +457,6 @@
   color: var(--ink-2);
   white-space: nowrap;
 }
-.chart .band-name { font-weight: 700; fill: var(--ink-2); }
 .phase-band .band-today {
   grid-row: 1;
   justify-self: center;
@@ -552,19 +563,6 @@
 .pb-row.is-strong .pb-fill { background: var(--primary-line); }
 .pb-row.is-strong { color: var(--ink); }
 .pb-value { font-size: var(--fs-xs); white-space: nowrap; text-align: right; }
-
-.rhythm-keys {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-1) var(--sp-3);
-  font-size: var(--fs-xs);
-  color: var(--ink-2);
-  margin-bottom: var(--sp-2);
-}
-.rhythm-key { display: inline-flex; align-items: center; gap: 6px; }
-.rhythm-swatch { display: inline-block; width: 14px; height: 10px; border-radius: 3px; }
-.rhythm-swatch.is-window { background: color-mix(in oklab, var(--ink-3) 22%, transparent); }
-.rhythm-swatch.is-reference { height: 0; border-top: 1.5px dashed var(--ink-3); border-radius: 0; }
 
 /* Things logged in most cycles but with no particular timing. */
 .map-untied { margin: var(--sp-2) 0 0; font-size: var(--fs-sm); color: var(--ink-2); }

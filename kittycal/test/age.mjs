@@ -62,14 +62,19 @@ for (const [age, label] of [[16, 'a sixteen-year-old'], [31, 'an adult']]) {
 
   await page.locator('[data-tab="insights"]').click();
   await page.waitForTimeout(700);
-  // The cycle card's basis line names the band: "The shaded band is the typical 21 to 45."
+  // The cycle card's key names the band: "Typical length, 21 to 45 days".
   const band = await page.evaluate(() =>
-    (document.querySelector('#insight-cycle')?.textContent?.match(/typical (\d+) to (\d+)\b/) ?? []).slice(1).join('–'));
+    (document.querySelector('#insight-cycle')?.textContent?.match(/Typical length, (\d+) to (\d+) days/) ?? []).slice(1).join('–'));
   check(band === (age < 18 ? '21–45' : '21–35'), 'and Insights shades the range for her age', band);
-  // And the drawn band's upper edge is numbered on the chart itself.
-  const edges = await page.$$eval('#insight-cycle .chart text', (n) => n.map((t) => t.textContent));
-  check(edges.includes(age < 18 ? '45' : '35') && !edges.includes(age < 18 ? '35' : '45'),
-    'and the chart numbers the edge of that band', JSON.stringify(edges));
+  // And the drawn zone ends where that range does, on the bars' own scale.
+  const edge = await page.evaluate(() => {
+    const rows = document.querySelector('#insight-cycle .cb-rows');
+    const zone = rows?.querySelector('.cb-zone')?.getBoundingClientRect();
+    const bar = rows?.querySelector('.cb-bar')?.getBoundingClientRect();
+    const len = Number(rows?.querySelector('.cb-len')?.textContent?.replace(/\D/g, ''));
+    return zone && bar ? Math.round((zone.right - bar.left) / (bar.width / len)) : null;
+  });
+  check(edge === (age < 18 ? 45 : 35), 'and the shaded zone ends at that length', String(edge));
 
   await page.locator('[data-tab="settings"]').click();
   await page.waitForTimeout(700);

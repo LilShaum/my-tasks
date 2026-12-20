@@ -243,7 +243,7 @@ console.log('\nfive periods marked, so four completed cycles');
 {
   const { ctx, page, headings, text, errors } = await insightsWith({ cycles: 5, loggedDays: 30 });
 
-  ok('now there is a chart', (await page.$$('#insight-cycle .chart')).length === 1);
+  ok('now there is a chart', (await page.$$('#insight-cycle .cycle-bars')).length === 1);
   ok('the cycle title is the finding', /^Regular: your cycles are all 28 days$/.test(
     await page.$eval('#insight-cycle h3', (h) => h.textContent ?? '')));
   ok('and the reading guide is offered with it',
@@ -260,7 +260,7 @@ console.log('\nfive periods marked, so four completed cycles');
   await page.click('.guide-button');
   await page.waitForSelector('.guide-entry');
   const guide = await page.$eval('.sheet-body', (n) => n.textContent ?? '');
-  ok('it explains the ringed dot', /ringed/.test(guide));
+  ok('it explains the cycle bars', /longer bar is a longer cycle/.test(guide));
   ok('it explains the darker dots and squares', /darker/i.test(guide));
   ok('it explains which way the charts run', /your period on the left/i.test(guide));
   ok('and it repeats that none of it is a diagnosis',
