@@ -38,6 +38,7 @@ import { confirmSheet } from '../ui/dialog.js';
 import { toast } from '../ui/toast.js';
 import { emblem, momentIcon } from '../ui/mascot.js';
 import { cycleRing } from '../ui/ring.js';
+import { phaseBand } from '../ui/insight-charts.js';
 import { themePicker, setPickerSelection } from '../ui/theme-picker.js';
 import { applyTheme } from '../ui/theme.js';
 import {
@@ -416,7 +417,7 @@ const PHASE_TOKEN = /** @type {const} */ ({
  * @param {Snapshot} snap @param {PartnerDay} day @param {DateKey} today
  */
 function likelySection(snap, day, today) {
-  const list = likelyList(snap, day, today);
+  const list = likelyList(snap, day, today, { brief: true });
   if (!list) return null;
   return el('section', { class: 'pa-section' }, [
     el('div', { class: 'pa-h-row' }, [el('h3', { class: 'pa-h', text: 'Likely today' }), basisLine(snap)]),
@@ -433,13 +434,24 @@ function basisLine(snap) {
 }
 
 /**
- * What is likely on a day: each thing, when it usually happens for her, and
- * one thing that helps.
+ * What is likely on a day: each thing, and one thing that helps.
+ *
+ * On Today (`brief`) each row is the thing and what to do, nothing more:
+ * when it usually comes is Rhythm's answer, and saying it on every row of
+ * every screen is what made his Today three stacked cards of the same
+ * sentence. The calendar's day panel keeps the when, since a day weeks away
+ * needs the reason it is likely.
+ *
+ * One list, one colour: rows used to carry a coloured edge per kind, in the
+ * phase colours, so lavender meant "luteal" on the ring and "harder days"
+ * here. The icon says what a row is; the phase colours mean phases only.
+ *
  * @param {Snapshot} snap
  * @param {PartnerDay} day
  * @param {DateKey} today
+ * @param {{brief?: boolean}} [opts]
  */
-function likelyList(snap, day, today) {
+function likelyList(snap, day, today, { brief = false } = {}) {
   const items = dayItems(snap, day, today);
   if (!items.length) {
     // She shares no patterns: nothing to explain, and nothing to wait for.
@@ -449,46 +461,58 @@ function likelyList(snap, day, today) {
       ? `Her patterns show up here once Kittycal has learned them from ${hers(snap)} check-ins. Rhythm shows how far along that is.`
       : `Nothing from ${hers(snap)} usual pattern lands ${day.date === today ? 'today' : 'that day'}.` });
   }
-  return el('ul', { class: 'pa-items' }, items.map((it) => el('li', { class: `pa-item is-${toneOf(it.key)}` }, [
-    el('span', { class: 'pa-item-icon' }, [momentIcon(it.icon, 'pa-item-mark')]),
-    el('span', { class: 'pa-item-body' }, [
-      el('span', { class: 'pa-item-title', text: it.title }),
-      it.text ? el('span', { class: 'pa-item-text', text: it.text }) : null,
-    ]),
-  ])));
+  return el('ul', { class: 'pa-items' }, items.map((it) => {
+    const text = brief ? it.tip || it.when : it.text;
+    return el('li', { class: 'pa-item' }, [
+      el('span', { class: 'pa-item-icon' }, [momentIcon(it.icon, 'pa-item-mark')]),
+      el('span', { class: 'pa-item-body' }, [
+        el('span', { class: 'pa-item-title', text: it.title }),
+        text ? el('span', { class: 'pa-item-text', text }) : null,
+      ]),
+    ]);
+  }));
 }
 
-/** @param {string} key */
-const toneOf = (key) => (key === 'period' || key === 'due' || key === 'soon' ? 'period'
-  : key === 'harder-days' ? 'mood' : key === 'sleep' ? 'sleep' : key === 'easy' ? 'easy'
-    : key === 'fertile' ? 'fertile' : 'body');
-
 /**
- * How a day is drawn in the week strip and the calendar: one look per day,
- * the most important thing on it. A due period is drawn over its expected
- * days only; past them, while it is still due, nothing is known to draw.
+ * How a day is drawn in the week strip and the calendar.
+ *
+ * The fill is where she is in her cycle, in the ring's colours and nothing
+ * else, so a colour means the same thing on the ring, the week and the month:
+ * period, period likely, fertile, luteal. Follicular days stay plain, as on
+ * her own calendar. A due period is drawn over its expected days only; past
+ * them, while it is still due, nothing is known to draw.
+ *
+ * Harder and easier days are her own patterns, not phases, so each gets a
+ * mark of its own under the number instead of borrowing a phase colour. They
+ * used to be filled lavender, the ring's luteal, and beige, its follicular:
+ * the same colour named two ways on one screen. Easier days matter here
+ * because they are how he picks a good weekend (PRODUCT.md P2).
+ *
  * @param {Snapshot} snap
  * @param {PartnerDay|null} d
  * @param {DateKey} today
- * @returns {'is-period'|'is-predicted'|'is-fertile'|'is-harder'|'is-easy'|null}
+ * @returns {string[]}  classes: at most one fill, then at most one mark
  */
 function dayLook(snap, d, today) {
-  if (!d) return null;
-  if (d.period === 'logged') return 'is-period';
-  if (d.period === 'expected') {
-    return d.date >= today && daysBetween(d.next, d.date) < Math.max(1, snap.periodLength) ? 'is-predicted' : null;
-  }
-  if (d.phase === 'fertile') return 'is-fertile';
-  if (d.lanes.some((l) => l.kind === 'mood')) return 'is-harder';
-  if (d.easy) return 'is-easy';
-  return null;
+  if (!d) return [];
+  /** @type {string|null} */
+  let fill = null;
+  if (d.period === 'logged') fill = 'is-period';
+  else if (d.period === 'expected') {
+    fill = d.date >= today && daysBetween(d.next, d.date) < Math.max(1, snap.periodLength) ? 'is-predicted' : null;
+  } else if (d.phase === 'fertile') fill = 'is-fertile';
+  else if (d.phase === 'luteal' && snap.phase) fill = 'is-luteal';
+  const harder = d.lanes.some((l) => l.kind === 'mood') && d.period !== 'logged';
+  const easier = !harder && d.easy && !d.period;
+  return [fill, harder ? 'is-harder' : easier ? 'is-easy' : null].filter((x) => x != null);
 }
 
-/** What each look means, in the order the legend lists them. */
+/** What each look means, in the order the legend lists them: fills, then the mark. */
 const LOOKS = /** @type {const} */ ([
   ['is-period', 'Period'],
   ['is-predicted', 'Period likely'],
   ['is-fertile', 'Fertile'],
+  ['is-luteal', 'Luteal'],
   ['is-harder', 'Harder days'],
   ['is-easy', 'Easier days'],
 ]);
@@ -520,10 +544,10 @@ function weekAhead(snap, today, preview) {
   const shown = new Set();
   const pills = days.map((d) => {
     const look = dayLook(snap, d, today);
-    if (look) shown.add(look);
+    for (const c of look) shown.add(c);
     return el('button', {
       type: 'button',
-      class: ['pa-day', d.date === today ? 'is-today' : '', look ?? ''].filter(Boolean).join(' '),
+      class: ['pa-day', d.date === today ? 'is-today' : '', ...look].filter(Boolean).join(' '),
       'aria-label': `${fmtRelative(d.date)}: ${dayWords(snap, d, today)}`,
       disabled: preview || null,
       onclick: () => { haptic(8); openDay(snap, d, today); },
@@ -665,11 +689,11 @@ export function renderPartnerCalendar(host) {
     const key = makeKey(y, m, n);
     const d = partnerDay(snap, key);
     const look = dayLook(snap, d, today);
-    if (look) shown.add(look);
+    for (const c of look) shown.add(c);
     const classes = ['cal-cell'];
     if (key === today) classes.push('is-today');
     if (key === sel) classes.push('is-selected');
-    if (look) classes.push(look);
+    classes.push(...look);
     cells.push(el('button', {
       type: 'button',
       class: classes.join(' '),
@@ -753,9 +777,32 @@ export function renderPartnerRhythm(host) {
   ]);
 }
 
+/** His span ids as the shared axis's phase ids (insight-charts.js). */
+const AXIS_ID = /** @type {const} */ ({
+  period: 'menstrual', follicular: 'follicular', fertile: 'ovulatory', luteal: 'luteal', unknown: 'unknown',
+});
+
+/** Slots on the shared axis: 14 days from a period's start, 14 back from the next. */
+const SLOTS = 28;
+
 /**
- * Her month, unrolled: the ring's colours as a bar with today on it, then
- * what usually happens when, each with the dates it lands on this time.
+ * The axis slot a day of her cycle lands on, the same way her Insights lines
+ * days up: from the start for the first fortnight, back from the next period
+ * after that.
+ * @param {number} day  1-based cycle day
+ * @param {number} len  her usual cycle length
+ */
+function slotOfDay(day, len) {
+  return day <= SLOTS / 2 ? day - 1 : Math.max(SLOTS / 2, SLOTS - (len - day + 1));
+}
+
+/**
+ * Her month as one chart: her ring laid flat along the top, with today
+ * marked, and one row per thing that usually happens, each drawn on the same
+ * columns. He reads where today sits against every row at once, which is the
+ * question ("what is coming, and when?"), instead of six bars each with its
+ * own tick to compare by eye.
+ *
  * @param {Snapshot} snap
  * @param {PartnerDay} day
  * @param {DateKey} today
@@ -764,8 +811,8 @@ function monthCard(snap, day, today) {
   const len = Math.max(15, snap.cycleLength);
   const bleed = Math.max(1, snap.periodLength);
   const due = isDue(snap, day, today);
-  const at = due ? len : Math.min(len, day.cycleDay);
   const start = due ? addDays(day.next, -len) : day.start;
+  const todaySlot = due ? SLOTS - 1 : slotOfDay(Math.min(len, day.cycleDay), len);
 
   /** @type {{key: string, icon: string, title: string, when: string, from: number, to: number, match: (d: PartnerDay) => boolean}[]} */
   const rows = [{ key: 'period', icon: '🩸', title: 'Period', when: `Usually ${plural(bleed, 'day')}`,
@@ -796,61 +843,76 @@ function monthCard(snap, day, today) {
   // In the order they happen, so it reads like her month.
   rows.sort((a, b) => a.from - b.from || (a.key === 'period' ? -1 : b.key === 'period' ? 1 : a.to - b.to));
 
+  // The ring's colours along the top, slot by slot.
+  const spans = phaseSpans(snap);
+  const phases = Array.from({ length: SLOTS }, (_, i) => {
+    const d = i < SLOTS / 2 ? i + 1 : len - (SLOTS - 1 - i);
+    const span = spans.find((x) => d >= x.from && d <= x.to) ?? spans[spans.length - 1];
+    return AXIS_ID[span.id];
+  });
+
   const patterns = rows.length > 1;
   const n = snap.tracked ?? snap.stats?.cycles ?? 0;
   return el('section', { class: 'card pa-month' }, [
     el('h3', { class: 'pa-card-title', text: 'What usually happens when' }),
     el('p', { class: 'hint-sm', text: patterns
-      ? `From ${hers(snap)} last ${plural(n || 1, 'cycle')}. Each bar is her month, from one period to the next; the line is today.`
+      ? `From ${hers(snap)} last ${plural(n || 1, 'cycle')}, laid out like her ring: one period on the left, the next on the right. The dark line is today.`
       : `Her period, and the patterns Kittycal finds in ${hers(snap)} check-ins.` }),
-    patterns ? el('ul', { class: 'pa-when' }, rows.map((r) => {
-      // While her period is due, every date after it is a guess on a guess:
-      // say when each thing usually comes, not a date it will not keep.
-      if (due) {
-        const withPeriod = r.key === 'period' || r.from <= bleed;
-        return whenRow(r, at, len, withPeriod ? 'Due' : null,
-          `${r.when}.${withPeriod && r.key !== 'period' ? ' Expected with her period, which is due.' : r.key === 'period' ? ' It’s due now.' : ''}`, withPeriod);
-      }
-      const run = nextRun(snap, r.match, start, today);
-      const now = Boolean(run && run.from <= today && run.to >= today);
-      const until = run ? daysBetween(today, run.from) : null;
-      return whenRow(r, at, len,
-        run ? (now ? 'Now' : until === 1 ? 'Tomorrow' : `In ${until} days`) : null,
-        run ? `${r.when}. ${now ? `Until ${dayAndDate(run.to)}` : `Next: ${spanText(run)}`}.` : `${r.when}.`,
-        now);
-    })) : patternsProgress(snap),
+    patterns ? el('div', { class: 'body-map pa-when' }, [
+      phaseBand(phases, { today: todaySlot }),
+      ...rows.map((r) => {
+        // While her period is due, every date after it is a guess on a guess:
+        // say when each thing usually comes, not a date it will not keep.
+        if (due) {
+          const withPeriod = r.key === 'period' || r.from <= bleed;
+          return whenRow(r, len, todaySlot, withPeriod ? 'Due' : null,
+            `${r.when}.${withPeriod && r.key !== 'period' ? ' Expected with her period, which is due.' : r.key === 'period' ? ' It’s due now.' : ''}`, withPeriod);
+        }
+        const run = nextRun(snap, r.match, start, today);
+        const now = Boolean(run && run.from <= today && run.to >= today);
+        const until = run ? daysBetween(today, run.from) : null;
+        return whenRow(r, len, todaySlot,
+          run ? (now ? 'Now' : until === 1 ? 'Tomorrow' : `In ${until} days`) : null,
+          run ? `${r.when}. ${now ? `Until ${dayAndDate(run.to)}` : `Next: ${spanText(run)}`}.` : `${r.when}.`,
+          now);
+      }),
+    ]) : patternsProgress(snap),
   ]);
 }
 
 /**
- * One row of "what usually happens when", with its place in her month.
+ * One row of "what usually happens when": its name, when it comes, and its
+ * days on the shared columns, with today's column outlined.
  * @param {{key: string, icon: string, title: string, from: number, to: number}} r
- * @param {number} at  today's cycle day
  * @param {number} len
+ * @param {number} todaySlot
  * @param {string|null} badge
  * @param {string} text
  * @param {boolean} now
  */
-function whenRow(r, at, len, badge, text, now) {
-  const left = `${((r.from - 1) / len) * 100}%`;
-  const width = `${((r.to - r.from + 1) / len) * 100}%`;
-  return el('li', { class: `pa-when-row is-${toneOf(r.key)}${now ? ' is-now' : ''}` }, [
-    el('span', { class: 'pa-item-icon' }, [momentIcon(r.icon, 'pa-item-mark')]),
-    el('span', { class: 'pa-when-body' }, [
-      el('span', { class: 'pa-when-top' }, [
+function whenRow(r, len, todaySlot, badge, text, now) {
+  const a = slotOfDay(r.from, len);
+  const b = slotOfDay(r.to, len);
+  return el('div', { class: `map-row pa-when-row${now ? ' is-now' : ''}` }, [
+    el('div', { class: 'pa-when-top' }, [
+      el('span', { class: 'pa-when-name' }, [
+        momentIcon(r.icon, 'pa-when-mark'),
         el('span', { class: 'pa-item-title', text: r.title }),
-        badge ? el('span', { class: `badge${now ? ' badge-primary' : ''}`, text: badge }) : null,
       ]),
-      el('span', { class: 'pa-item-text', text }),
-      el('span', { class: 'pa-when-track', 'aria-hidden': 'true', style: { '--at': String((at - 0.5) / len) } }, [
-        el('span', { class: 'pa-when-bar', style: { left, width } }),
-      ]),
+      badge ? el('span', { class: `badge${now ? ' badge-primary' : ''}`, text: badge }) : null,
     ]),
+    el('span', { class: 'map-row-sentence pa-item-text', text }),
+    el('div', { class: 'map-cells', 'aria-hidden': 'true' }, Array.from({ length: SLOTS }, (_, i) => el('span', {
+      class: ['map-cell', i >= a && i <= b ? 'has-value' : '', r.key === 'period' && i >= a && i <= b ? 'is-period' : '',
+        i === todaySlot ? 'is-today' : ''].filter(Boolean).join(' '),
+      style: i >= a && i <= b ? { '--heat': '1' } : {},
+    }))),
   ]);
 }
 
 /** @param {DateKey} key */
-const dayAndDate = (key) => `${DOW_SHORT[dow(key)]} ${fmtDayMonth(key)}`;
+// Non-breaking spaces: "Sat 19 Dec" never wraps with "Dec" alone on the next line.
+const dayAndDate = (key) => `${DOW_SHORT[dow(key)]} ${fmtDayMonth(key)}`.replace(/ /g, '\u00a0');
 /** @param {{from: DateKey, to: DateKey}} run */
 const spanText = (run) => (run.from === run.to ? dayAndDate(run.from) : `${dayAndDate(run.from)} to ${dayAndDate(run.to)}`);
 

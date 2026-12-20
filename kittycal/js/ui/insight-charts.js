@@ -61,12 +61,12 @@ function joined(after, before) {
 
 /** The names written under the band. "Fertile" rather than "Ovulatory": it is what her calendar calls it. */
 const BAND_NAMES = /** @type {Record<string, string>} */ ({
-  menstrual: 'Period', follicular: 'Follicular', ovulatory: 'Fertile', luteal: 'Luteal',
+  menstrual: 'Period', follicular: 'Follicular', ovulatory: 'Fertile', luteal: 'Luteal', unknown: 'Rest of cycle',
 });
 
 /** The colour token for each phase, the same ones the ring draws with. */
 const BAND_TOKENS = /** @type {Record<string, string>} */ ({
-  menstrual: '--period', follicular: '--follicular', ovulatory: '--fertile', luteal: '--luteal',
+  menstrual: '--period', follicular: '--follicular', ovulatory: '--fertile', luteal: '--luteal', unknown: '--line-soft',
 });
 
 /**
