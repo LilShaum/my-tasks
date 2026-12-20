@@ -697,7 +697,13 @@ function weekStrip(logs, periodDays, today, startedOn) {
       than instead of them, so the current day stays findable once it is
       logged.
     */
-    const classes = ['week-day', log ? 'is-logged' : 'is-missed'];
+    /*
+      Before she started there is nothing to miss, so those days are plain,
+      not dashed: on a brand-new phone the whole strip was dashed while it
+      said "Nothing to catch up on", and dashed is also how the calendar
+      draws a likely period.
+    */
+    const classes = ['week-day', log ? 'is-logged' : key < firstEver ? 'is-before' : 'is-missed'];
     if (isToday) classes.push('is-today');
     if (periodDays.has(key)) classes.push('is-period');
 

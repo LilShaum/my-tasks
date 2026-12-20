@@ -75,10 +75,26 @@ test('good moods are not a warning; hard ones and her own symptoms are', () => {
   const { logs, cycles } = history([28, 28, 28], {
     happy: { kind: 'moods', before: [3] },
     irritable: { kind: 'moods', before: [2] },
-    'sore jaw': { kind: 'custom', before: [5] },
+    'sore jaw': { kind: 'custom', before: [5, 4, 3, 2, 1] },
   });
   const ids = premenstrualPatterns(logs, cycles).map((p) => p.id).sort();
   assert.deepEqual(ids, ['irritable', 'sore jaw']);
+});
+
+test('something that fades before the period is not "from N days before your period"', () => {
+  /*
+    Tiredness from 10 to 5 days before, gone by the period, in every cycle.
+    "Usually from about 10 days before your period" would say it lasts until
+    the period, and Insights (rhythm.js) says it is not tied to her cycle.
+    Bloating, which does reach the period, is still said.
+  */
+  const { logs, cycles } = history([28, 28, 28], {
+    fatigue: { kind: 'symptoms', before: [10, 9, 8, 7, 6, 5] },
+    bloating: { kind: 'symptoms', before: [3, 2, 1] },
+  });
+  for (const log of Object.values(logs)) log.moods.push('calm');
+  const ids = premenstrualPatterns(logs, cycles).map((p) => p.id);
+  assert.deepEqual(ids, ['bloating']);
 });
 
 test('said from a day before it usually starts until the period arrives', () => {

@@ -62,6 +62,9 @@ const MIN_REST_DAYS = 5;
  */
 const MIN_RATE = 0.3;
 
+/** The days just before the period a pattern must still be there on, to be "until your period". */
+const UNTIL_THE_PERIOD = 2;
+
 /** Moods that are not something anyone needs warning of. */
 const NOT_A_WARNING = new Set(['calm', 'happy', 'energetic', 'playful', 'confident', 'neutral']);
 
@@ -175,6 +178,18 @@ export function premenstrualPatterns(logs, cycles) {
     let logged = 0;
     for (let b = 1; b <= typicalBefore; b += 1) { hit += hits[b] ?? 0; logged += daysAt[b]; }
     if (logged && hit / logged < MIN_RATE) continue;
+    /*
+      "From about 8 days before your period" says it carries on until the
+      period. Something that fades a few days before it (mid-cycle tiredness
+      that lifts) was announced that way, while Insights, which holds every
+      timing to this same rule (rhythm.js whenItHappens), said it was not tied
+      to her cycle at all. Two screens, two answers. So it has to be there in
+      the last days before the period too.
+    */
+    let lastHit = 0;
+    let lastLogged = 0;
+    for (let b = 1; b <= Math.min(UNTIL_THE_PERIOD, typicalBefore); b += 1) { lastHit += hits[b] ?? 0; lastLogged += daysAt[b]; }
+    if (lastLogged && lastHit / lastLogged < MIN_RATE) continue;
     out.push({ id, kind, cyclesWith: onsets.length, cyclesTotal: complete.length, typicalBefore });
   }
 
